@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terroir · mesa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<style>
+.tab-wrap{position:absolute;left:50%;top:118px;transform:translateX(-50%);z-index:1}
+.tab-wrap .tab{height:612px;width:auto;display:block}
+
+/* canto superior esquerdo: rodada e ordem */
+.canto-e{position:absolute;left:24px;top:20px;z-index:3;display:flex;gap:10px;align-items:center}
+.ordem{display:flex;align-items:center;gap:6px;padding:6px 12px 6px 8px;border-radius:999px}
+.ordem .d{width:22px;height:22px;border-radius:50%;border:2.5px solid var(--tinta);display:grid;place-items:center;font:800 11px var(--display)}
+.ordem .d.on{width:30px;height:30px;font-size:13px;box-shadow:0 0 0 3px var(--papel),0 0 0 5.5px var(--tinta)}
+.ordem .s{width:10px;height:2.5px;background:var(--tinta);border-radius:2px}
+.rodada{padding:8px 14px;border-radius:999px;font:800 15px var(--display)}
+.canto-d{position:absolute;right:24px;top:20px;z-index:3;display:flex;gap:10px}
+.bt.ic{width:44px;height:44px;padding:0}
+
+/* placas dos jogadores */
+.placa{position:absolute;z-index:3;width:236px;overflow:hidden;border-radius:22px}
+.placa .cab{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:2.5px solid var(--tinta)}
+.placa .cab .n{font:800 19px var(--display);letter-spacing:-.02em;line-height:1.05}
+.placa .cab .m{font:700 11.5px var(--body);opacity:.85}
+.placa .ord{margin-left:auto;align-self:flex-start;width:24px;height:24px;border-radius:50%;background:var(--papel);color:var(--tinta);border:2.5px solid var(--tinta);display:grid;place-items:center;font:800 12px var(--display)}
+.placa .corpo{padding:10px 14px 12px}
+.pts{display:flex;align-items:baseline;gap:6px}
+.pts b{font:800 44px var(--display);letter-spacing:-.04em;line-height:.9}
+.pts span{font:700 13px var(--display);color:var(--tinta-3)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:10px}
+.stats div{display:flex;flex-direction:column;align-items:center;gap:1px;background:var(--papel-2);border-radius:10px;padding:5px 0 4px}
+.stats b{font:800 16px var(--display);line-height:1}
+.stats small{font:700 9.5px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--tinta-3)}
+.selos{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.selo{display:inline-flex;align-items:center;gap:5px;font:800 11.5px var(--display);padding:3px 9px;border-radius:999px;border:2px solid var(--tinta);background:var(--papel)}
+.selo.ouro{background:#efc96e}
+.prod{display:flex;align-items:center;gap:5px;margin-top:9px;flex-wrap:wrap}
+.prod .rot{margin-right:2px}
+.fn{width:24px;height:24px;border-radius:50%;background:var(--papel);border:2px solid var(--tinta);display:grid;place-items:center;font:800 11px var(--display)}
+.fn.q{color:#d23a2a}
+.estado{display:flex;align-items:center;gap:7px;font:700 12.5px var(--body);color:var(--tinta-2);margin-top:9px}
+.estado i{width:8px;height:8px;border-radius:50%;background:var(--tinta-3)}
+.estado.vivo i{background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+
+/* topo: placa horizontal */
+.placa.h{width:auto;display:flex;left:50%;transform:translateX(-50%);top:14px}
+.placa.h .cab{border-bottom:0;border-right:2.5px solid var(--tinta);padding:10px 14px}
+.placa.h .corpo{display:flex;align-items:center;gap:14px;padding:8px 14px}
+.placa.h .pts b{font-size:36px}
+.placa.h .stats{margin-top:0;grid-template-columns:repeat(4,52px)}
+.placa.h .selos,.placa.h .prod,.placa.h .estado{margin-top:0}
+.placa.h .prod{flex-wrap:nowrap}.placa.h .prod .rot{display:none}.placa.h .cab .ord{align-self:center}
+
+/* a sua base */
+.base{position:absolute;left:0;right:0;bottom:0;height:150px;z-index:4;display:flex;align-items:flex-end;gap:16px;padding:0 24px 20px}
+.voce{position:static;width:282px;flex:none;overflow:visible}
+.voce .cab{padding:7px 12px;border-radius:19px 19px 0 0}.voce .corpo{display:flex;align-items:center;gap:12px;padding:9px 12px}.voce .pts b{font-size:38px}.voce .stats{margin-top:0;flex:1}.voce .prod,.voce .estado{display:none}.voce .stats div{padding:4px 0 3px}
+.voce.ativo{box-shadow:0 5px 0 var(--tinta),0 0 0 4px var(--papel),0 0 0 7px #e0457b}
+.vez{position:absolute;left:150px;bottom:136px;z-index:5;font:800 13px var(--display);letter-spacing:.08em;text-transform:uppercase;background:#e0457b;color:var(--papel);border:var(--borda);border-radius:999px;padding:5px 14px;box-shadow:0 3px 0 var(--tinta)}
+.mao{flex:1;display:flex;justify-content:center;align-items:flex-end;gap:5px;min-width:0}
+.mao .carta{display:block;margin:0;filter:drop-shadow(0 4px 0 #221c1e)}
+.mao .sep{width:12px}
+.construir{display:flex;gap:8px;align-items:flex-end}
+.cb{width:78px;padding:8px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:16px}
+.cb b{font:800 12.5px var(--display)}
+.cb .custo{display:flex;gap:1px}
+.cb.off{opacity:.5}
+.cb.sel{background:#fbe3ea;outline:3px solid #e0457b;outline-offset:2px}
+.dados{display:flex;flex-direction:column;gap:8px;align-items:stretch;width:178px}
+.dados .par{display:flex;justify-content:center;align-items:center;gap:4px;padding:6px 8px;border-radius:18px}
+.dados .par .soma{font:800 30px var(--display);margin-left:6px}
+
+/* log flutuante */
+.log{position:absolute;right:24px;top:440px;width:236px;z-index:3;padding:12px 14px;font-size:13px}
+.log div{padding:6px 0;border-top:1.5px dashed var(--papel-3);line-height:1.6}.log .ico{margin:0 1px}
+.log div:first-of-type{border-top:0}
+.log .cor{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--tinta);margin-right:5px;vertical-align:0}
+
+/* rolagem */
+.rolagem{position:absolute;left:24px;top:420px;width:300px;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:14px 18px;border-radius:26px}
+.rolagem .res{font:800 64px var(--display);letter-spacing:-.04em;line-height:.9;color:#d23a2a}
+.rolagem .txt{font:600 14px var(--body);color:var(--tinta-2);width:100%}
+.ganho{position:absolute;z-index:7;display:flex;align-items:center;gap:6px;padding:5px 12px 5px 6px;border-radius:999px;font:800 14px var(--display);background:var(--papel);border:var(--borda);box-shadow:0 3px 0 var(--tinta)}
+.ganho.nada{color:var(--tinta-3)}
+.hist{position:absolute;right:24px;top:440px;width:236px;z-index:3;padding:14px 16px}
+.hist .bars{display:flex;align-items:flex-end;gap:4px;height:110px;margin-top:10px;border-bottom:2.5px solid var(--tinta)}
+.hist .bars div{flex:1;position:relative;background:var(--mar-3);border:2px solid var(--tinta);border-bottom:0;border-radius:6px 6px 0 0}
+.hist .bars div.on{background:#d23a2a}
+.hist .bars div i{position:absolute;left:-3px;right:-3px;height:3px;background:var(--sol);border-radius:2px}
+.hist .eixo{display:flex;gap:4px;margin-top:4px}
+.hist .eixo span{flex:1;text-align:center;font:800 11px var(--display)}
+.sticker{position:absolute;top:-10px;left:50%;transform:translateX(-50%) rotate(-6deg);background:var(--ok);color:var(--papel);font:800 13px var(--display);border:2.5px solid var(--tinta);border-radius:999px;padding:1px 9px}
+
+/* troca */
+.veu{position:absolute;inset:0;background:#120e10;opacity:.55;z-index:8}
+.troca{position:absolute;left:50%;top:50%;transform:translate(-50%,-52%);width:940px;z-index:9;padding:22px 26px 22px;border-radius:28px}
+.troca .cab2{display:flex;align-items:center;gap:16px}
+.troca h2{font-size:34px}
+.troca .x{margin-left:auto}
+.lados{display:grid;grid-template-columns:1fr 56px 1fr;gap:0;margin-top:16px;align-items:center}
+.lado{border:var(--borda);border-radius:20px;padding:12px 14px;background:var(--papel-2)}
+.lado .rot{margin-bottom:8px}
+.recs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.rec{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px 6px;border-radius:14px;background:var(--papel);border:2px solid var(--papel-3)}
+.rec.on{border:2.5px solid var(--tinta);box-shadow:0 3px 0 var(--tinta)}
+.rec .stp{display:flex;align-items:center;gap:6px;font:800 18px var(--display)}
+.rec .stp span{width:22px;height:22px;border-radius:50%;border:2px solid var(--tinta);display:grid;place-items:center;font:800 14px var(--display);line-height:1;background:var(--papel)}
+.rec .tem{font:700 11px var(--body);color:var(--tinta-3)}
+.rec.zero .stp b{color:var(--tinta-3)}
+.troca-seta{display:grid;place-items:center}
+.troca-seta div{width:44px;height:44px;border-radius:50%;background:var(--sol);border:var(--borda);display:grid;place-items:center;box-shadow:0 3px 0 var(--tinta)}
+.ajuda{display:flex;gap:10px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.ajuda .ok{display:flex;gap:8px;align-items:center;background:var(--ok-bg);color:#1f6440;border:2px solid #1f6440;border-radius:999px;padding:5px 12px;font:800 13.5px var(--display)}
+.ajuda .rap{margin-left:auto;display:flex;gap:6px;align-items:center}
+.resps{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+.resp{display:grid;grid-template-columns:auto 170px 1fr auto;align-items:center;gap:14px;border:var(--borda);border-radius:18px;padding:10px 14px;background:var(--papel)}
+.resp .quem{display:flex;align-items:center;gap:10px}
+.resp .quem b{font:800 17px var(--display)}
+.resp .quem small{display:block;font:700 11.5px var(--body);color:var(--tinta-3)}
+.tag{display:inline-flex;align-items:center;gap:6px;font:800 12px var(--display);letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:4px 11px;border:2px solid currentColor;width:max-content}
+.tag.sim{color:#1f6440;background:var(--ok-bg)}
+.tag.nao{color:var(--nao);background:var(--nao-bg)}
+.tag.cp{color:var(--talvez);background:var(--talvez-bg)}
+.resp .fala{font-size:14px;color:var(--tinta-2)}
+.resp .fala q{font-style:italic;color:var(--tinta)}
+.resp .fala .of{display:inline-flex;gap:3px;align-items:center;vertical-align:middle;margin:0 4px}
+.aviso{display:inline-flex;gap:6px;align-items:center;font:800 12px var(--display);color:var(--nao);margin-top:3px}
+.resp .acs{display:flex;gap:6px}
+.rod{display:flex;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:2px dashed var(--papel-3)}
+.rod .banco{display:flex;align-items:center;gap:8px;font-size:13.5px;color:var(--tinta-2)}
+.rod .banco b{color:var(--tinta)}
+.rod .bts{margin-left:auto;display:flex;gap:8px}
+</style>
+</head>
+<body>
+<svg class="ondas" id="ondas" viewBox="0 0 1440 900" preserveAspectRatio="none"></svg>
+<div class="tab-wrap" id="tab"></div>
+
+<div class="canto-e">
+  <button class="bt ic" aria-label="Menu"><svg width="18" height="14"><rect width="18" height="3" rx="1.5" fill="#221c1e"/><rect y="5.5" width="18" height="3" rx="1.5" fill="#221c1e"/><rect y="11" width="18" height="3" rx="1.5" fill="#221c1e"/></svg></button>
+  <div class="peca rodada">Rodada 9</div>
+  
+</div>
+<div class="canto-d">
+  <button class="bt">Regras</button>
+  <button class="bt ic" aria-label="Som"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 6.5h3.5L10 2.5v13L5.5 11.5H2Z" fill="#221c1e"/><path d="M12.5 6c1.2 1.6 1.2 4.4 0 6M14.8 3.8c2.3 3 2.3 7.4 0 10.4" stroke="#221c1e" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+</div>
+
+<div id="placas"></div>
+<div id="extra"></div>
+
+<div class="vez" id="vez">Sua vez</div>
+<div class="base">
+  <div class="peca placa voce ativo" id="pvoce"></div>
+  <div class="mao" id="mao"></div>
+  <div class="construir" id="construir"></div>
+  <div class="dados" id="dados"></div>
+</div>
+
+<script src="../pecas.js"></script>
+<script src="jogo.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const tela=new URLSearchParams(location.search).get('tela')||'jogo';
+(function(){ const R=rng(5); let o=''; for(let i=0;i<46;i++) o+=pill(R.rr(0,1440),R.rr(0,900),R.rr(40,110),9,i%3?'#2f5d99':'#3f74b8'); o+=birds(3,1180,560,7,'#9dbde4')+birds(2,150,640,6,'#9dbde4'); $('ondas').innerHTML=o; })();
+
+/* partida de exemplo: ilha sorteada + fundação simulada pelos próprios bots */
+const ORDEM=['rosa','azul','preto','branco'];
+const mapa=gerarMapa('classico',427);
+const F=fundar(mapa,ORDEM,{estradas:[['rosa',3],['azul',3],['preto',2],['branco',5]],cidades:['azul','rosa','azul','preto'],aldeias:['branco','azul','preto']});
+mapa.robber = (()=>{ const v=F.V.get(F.pecas.find(p=>p.j==='azul').v); const t=v.tiles.filter(t=>t.num&&t.num!==6&&t.num!==8)[0]||v.tiles[0]; return [t.q,t.r]; })();
+// lugares onde você pode construir aldeia (pontas das suas estradas)
+const ocup=new Set(F.pecas.map(p=>p.v));
+const livre=k=>!ocup.has(k)&&[...F.V.get(k).adj].every(a=>!ocup.has(a));
+const possiveis=[...new Set(F.estradas.filter(e=>e.j==='rosa').flatMap(e=>[e.a,e.b]))].filter(livre);
+
+const ROLL = tela==='dados' ? 8 : null;
+const T=tabuleiroV2(mapa,{R:60,V:F.V,pecas:F.pecas,estradas:F.estradas,possiveis: tela==='jogo'?possiveis:[], destaqueNum:ROLL});
+$('tab').innerHTML=T.svg;
+
+/* números em que cada um produz */
+const prodNums=j=>[...new Set(F.pecas.filter(p=>p.j===j).flatMap(p=>F.V.get(p.v).tiles.filter(t=>t.num).map(t=>t.num)))].sort((a,b)=>a-b);
+const pontos=j=>F.pecas.filter(p=>p.j===j).reduce((s,p)=>s+(p.tipo==='cidade'?2:1),0);
+
+const INFO={
+  rosa:  {nome:'Você',        meta:'Rosa · humano',            av:0, cartas:9, desenv:1, cav:1, est:4, extra:0, selos:[]},
+  azul:  {nome:'Sommelier',   meta:'Azul · bot difícil',       av:1, cartas:5, desenv:2, cav:2, est:5, extra:0, selos:[]},
+  preto: {nome:'Mercadora',   meta:'Preto · bot difícil',      av:2, cartas:8, desenv:0, cav:0, est:3, extra:0, selos:[]},
+  branco:{nome:'Desbravador', meta:'Branco · bot difícil',     av:3, cartas:3, desenv:1, cav:0, est:7, extra:2, selos:['estrada']},
+};
+const P=j=>pontos(j)+INFO[j].extra;
+function placa(j,cls,pos,estado){
+  const I=INFO[j], C=PLAYERS[j];
+  const selos = I.selos.map(s=>s==='estrada'?`<span class="selo ouro">${pecaIcone('estrada',j,16)}Maior estrada +2</span>`:'').join('');
+  const nums = prodNums(j).map(n=>`<span class="fn ${n===6||n===8?'q':''}">${n}</span>`).join('');
+  const est = estado?`<div class="estado ${estado[0]?'vivo':''}"><i></i>${estado[1]}</div>`:'';
+  return `<div class="peca placa ${cls}" style="${pos}">
+    <div class="cab" style="background:${C.cor};color:${C.texto}">${avatarV2(j,44,I.av)}<div><div class="n">${I.nome}</div><div class="m">${I.meta}</div></div><span class="ord">${ORDEM.indexOf(j)+1}</span></div>
+    <div class="corpo"><div class="pts"><b>${P(j)}</b><span>pontos</span></div>
+      <div class="stats"><div><b>${I.cartas}</b><small>cartas</small></div><div><b>${I.desenv}</b><small>desenv.</small></div><div><b>${I.cav}</b><small>caval.</small></div><div><b>${I.est}</b><small>estrada</small></div></div>
+      ${selos?`<div class="selos">${selos}</div>`:''}
+      <div class="prod"><span class="rot">Produz no</span>${nums}</div>${est}</div></div>`;
+}
+$('placas').innerHTML =
+  placa('azul','', 'left:24px;top:104px', tela==='troca'?[true,'respondendo à sua troca']:[false,'aguardando']) +
+  placa('preto','h', '', null) +
+  placa('branco','', 'right:24px;top:104px', [false,'aguardando']);
+{ const t=document.createElement('div'); t.innerHTML=placa('rosa','',''); $('pvoce').innerHTML=t.firstElementChild.innerHTML; }
+const _o = ORDEM.map((j,i)=>`${i?'<span class="s"></span>':''}<span class="d ${j==='rosa'?'on':''}" style="background:${PLAYERS[j].cor};color:${PLAYERS[j].texto}">${i+1}</span>`).join('');
+
+/* mão */
+const MAO = tela==='troca' ? [['madeira',2],['argila',1],['la',3],['trigo',2],['pedra',2]] : [['madeira',2],['argila',1],['la',3],['trigo',2],['pedra',1]];
+$('mao').innerHTML = MAO.map(([r,n])=>cartaV2(r,76,106,n, (tela==='dados'&&r==='pedra')?`<g transform="translate(40 4) rotate(-8)"></g>`:'')).join('') + `<span class="sep"></span>` +
+  `<svg class="carta" viewBox="0 0 76 106" width="76" height="106"><rect x="1" y="1" width="74" height="104" rx="12" fill="#221c1e"/><rect x="3.5" y="3.5" width="69" height="99" rx="10" fill="#7a1f35"/>${star(38,44,17,'#fffaf2')}${ring(38,44,25,'#efc96e',3)}<text x="38" y="91" text-anchor="middle" class="carta-nome" fill="#fffaf2">Cavaleiro</text></svg>`;
+if(tela==='dados'){ const cs=document.querySelectorAll('#mao .carta'); const c=cs[4]; c.style.position='relative'; c.insertAdjacentHTML('afterend',''); }
+
+/* construir */
+const B=[['estrada','Estrada',['madeira','argila'],true],['aldeia','Aldeia',['madeira','argila','la','trigo'],true],['cidade','Cidade',['trigo','trigo','pedra','pedra','pedra'],false],['carta','Carta',['la','trigo','pedra'],true]];
+$('construir').innerHTML = B.map(([k,n,c,ok])=>`<div class="peca cb ${ok?'':'off'} ${tela==='jogo'&&k==='aldeia'?'sel':''}">${pecaIcone(k,'rosa',38)}<b>${n}</b><span class="custo">${c.map(r=>iconeV2(r,13)).join('')}</span></div>`).join('');
+
+/* dados */
+$('dados').innerHTML = tela==='dados'
+  ? `<div class="peca par">${dadoV2(5,40,-8)}${dadoV2(3,40,6)}<span class="soma">8</span></div><button class="bt vinho">Passar a vez</button>`
+  : `<div class="peca par">${dadoV2(4,40,-8)}${dadoV2(4,40,6)}<span class="soma">8</span></div><div style="display:flex;gap:6px"><button class="bt sol" style="flex:1">Negociar</button><button class="bt vinho" style="flex:1;padding:9px 10px">Passar</button></div>`;
+
+/* ---------- telas extras ---------- */
+let X='';
+if(tela==='jogo'){
+  X += `<div class="peca log"><div class="rot" style="margin-bottom:4px">Agora há pouco</div>
+    <div><span class="cor" style="background:${PLAYERS.rosa.cor}"></span><b>Você</b> rolou <b>8</b> e ganhou ${iconeV2('pedra',16)}${iconeV2('la',16)}</div>
+    <div><span class="cor" style="background:${PLAYERS.branco.cor}"></span><b>Desbravador</b> pegou a <b>maior estrada</b></div>
+    <div><span class="cor" style="background:${PLAYERS.preto.cor}"></span><b>Mercadora</b> trocou ${iconeV2('la',16)}${iconeV2('la',16)} por ${iconeV2('argila',16)} com o Sommelier</div>
+    <div><span class="cor" style="background:${PLAYERS.azul.cor}"></span><b>Sommelier</b> pôs a nuvem no seu ${iconeV2('trigo',16)} 9</div></div>`;
+  X += `<div class="peca" style="position:absolute;left:50%;transform:translateX(-50%);top:738px;z-index:5;padding:6px 16px;border-radius:999px;font:800 14px var(--display)">Escolha onde construir a aldeia · ${possiveis.length} ${possiveis.length===1?'lugar possível':'lugares possíveis'}</div>`;
+}
+if(tela==='dados'){
+  // histograma de rolagens da partida
+  const obs={2:1,3:2,4:3,5:4,6:5,7:6,8:5,9:4,10:2,11:1,12:1};
+  const tot=Object.values(obs).reduce((a,b)=>a+b,0), mx=7;
+  X += `<div class="peca hist"><div style="display:flex;justify-content:space-between;align-items:baseline"><div class="rot">Dados</div><div class="rot">${tot} rolagens</div></div>
+    <div class="bars">${[2,3,4,5,6,7,8,9,10,11,12].map(n=>`<div class="${n===8?'on':''}" style="height:${obs[n]/mx*100}%"><i style="bottom:${(PIPS(n)/36*tot)/mx*110-1}px"></i></div>`).join('')}</div>
+    <div class="eixo">${[2,3,4,5,6,7,8,9,10,11,12].map(n=>`<span style="${n===8?'color:#d23a2a':''}">${n}</span>`).join('')}</div>
+    <div style="display:flex;gap:12px;margin-top:10px;font-size:12.5px;color:var(--tinta-2)"><span style="display:flex;gap:5px;align-items:center"><i style="width:14px;height:3px;background:var(--sol);border-radius:2px;display:inline-block"></i>esperado</span><span>Modo: <b>equilibrado</b></span></div></div>`;
+  X += `<div class="peca rolagem">${dadoV2(5,64,-10)}${dadoV2(3,64,8)}<div class="res">8</div><div class="txt">Rolou <b>8</b>: os terrenos com 8 produzem para quem está em volta deles.</div></div>`;
+  // quem ganhou o quê
+  const ganhos={}; ORDEM.forEach(j=>ganhos[j]=[]);
+  F.pecas.forEach(p=>F.V.get(p.v).tiles.forEach(t=>{ if(t.num===8 && !(mapa.robber[0]===t.q&&mapa.robber[1]===t.r)) for(let i=0;i<(p.tipo==='cidade'?2:1);i++) ganhos[p.j].push(t.res); }));
+  const pill=(j)=>{ const g=ganhos[j]; return g.length? `+${g.length} ${g.map(r=>iconeV2(r,20)).join('')}` : 'nada desta vez'; };
+  X += `<div class="ganho ${ganhos.azul.length?'':'nada'}" style="left:268px;top:262px">${pill('azul')}</div>`;
+  X += `<div class="ganho ${ganhos.branco.length?'':'nada'}" style="right:268px;top:262px">${pill('branco')}</div>`;
+  X += `<div class="ganho ${ganhos.preto.length?'':'nada'}" style="left:50%;transform:translateX(-50%);top:90px">${pill('preto')}</div>`;
+  X += `<div class="ganho ${ganhos.rosa.length?'':'nada'}" style="left:340px;bottom:138px">${pill('rosa')}</div>`;
+  $('vez').style.display='none';
+}
+if(tela==='troca'){
+  const ag={madeira:[0,2],argila:[0,1],la:[2,3],trigo:[0,2],pedra:[0,2]}, rec={pedra:1};
+  const lado=(dar)=>['madeira','argila','la','trigo','pedra'].map(r=>{ const n=dar?ag[r][0]:(rec[r]||0); return `<div class="rec ${n?'on':'zero'}">${iconeV2(r,30)}<div class="stp"><span>−</span><b>${n}</b><span>+</span></div><div class="tem">${dar?'tem '+ag[r][1]:RES[r].nome}</div></div>`; }).join('');
+  const of=(a)=>`<span class="of">${a.map(r=>iconeV2(r,20)).join('')}</span>`;
+  X += `<div class="veu"></div><div class="peca troca">
+    <div class="cab2"><h2>Negociar</h2><div class="seg"><span class="on">Com jogadores</span><span>Banco e portos</span></div><span class="rot" style="margin-left:6px">Você pode fazer quantas trocas quiser na sua vez</span><button class="bt ic x" aria-label="Fechar">✕</button></div>
+    <div class="lados"><div class="lado"><div class="rot">Você dá</div><div class="recs">${lado(true)}</div></div>
+      <div class="troca-seta"><div><svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 7h14m-4-4 4 4-4 4M19 15H5m4-4-4 4 4 4" stroke="#fffaf2" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+      <div class="lado"><div class="rot">Você recebe</div><div class="recs">${lado(false)}</div></div></div>
+    <div class="ajuda"><span class="ok">✓ Com essa troca você faz uma Cidade (+1 ponto)</span>
+      <span class="rap"><span class="rot">Pedir o que falta para</span><button class="bt peq">Cidade</button><button class="bt peq">Aldeia</button><button class="bt peq">Carta</button></span></div>
+    <div class="resps">
+      <div class="resp"><div class="quem">${avatarV2('preto',40,2)}<div><b>Mercadora</b><small>8 cartas na mão</small></div></div><span class="tag sim">✓ Aceita</span>
+        <div class="fala"><q>Lã é exatamente o que me falta.</q></div><div class="acs"><button class="bt ok">Fechar troca</button></div></div>
+      <div class="resp"><div class="quem">${avatarV2('azul',40,1)}<div><b>Sommelier</b><small>5 cartas na mão</small></div></div><span class="tag cp">↺ Contraproposta</span>
+        <div class="fala">Dá ${of(['pedra'])} se receber ${of(['la','la','trigo'])}<div class="aviso">▲ Com esse trigo ele faz uma cidade e passa você.</div></div><div class="acs"><button class="bt peq">Aceitar</button><button class="bt peq">Recusar</button></div></div>
+      <div class="resp"><div class="quem">${avatarV2('branco',40,3)}<div><b>Desbravador</b><small>3 cartas na mão</small></div></div><span class="tag nao">✕ Recusa</span>
+        <div class="fala"><q>Não tenho pedra sobrando.</q></div><div class="acs"><button class="bt peq off">Sem oferta</button></div></div>
+    </div>
+    <div class="rod"><div class="banco">${iconeV2('la',22)}<span>Sem ajudar ninguém: <b>banco 4:1</b> · você não tem porto de lã</span></div>
+      <div class="bts"><button class="bt">Editar proposta</button><button class="bt sol">Enviar de novo</button></div></div>
+  </div>`;
+}
+$('extra').innerHTML=X;
+</script>
+</body>
+</html>

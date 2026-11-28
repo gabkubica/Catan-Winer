@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terroir · ilhas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<style>
+.tela{position:relative;z-index:1;display:grid;grid-template-columns:1fr 470px;height:100%;gap:28px;padding:28px 32px 28px 40px}
+.esq{display:flex;flex-direction:column;min-height:0}
+.topo{display:flex;align-items:flex-end;gap:16px;color:var(--papel)}
+.topo h1{font-size:46px}
+.topo p{color:#c9d8ee;font-size:16px;margin:6px 0 0}
+.prev{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+.prev .tab{max-width:100%;max-height:100%;width:auto;height:auto}
+.codigo{position:absolute;left:0;bottom:0;display:flex;gap:10px;align-items:center}
+.codigo .peca{padding:8px 16px;border-radius:999px;font:800 16px var(--display);display:flex;gap:10px;align-items:center}
+.codigo .peca small{font:700 11px var(--display);letter-spacing:.09em;color:var(--tinta-3)}
+.dir{display:flex;flex-direction:column;gap:14px;min-height:0}
+.painel{padding:18px 20px}
+.formas{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+.forma{border:var(--borda);border-radius:14px;background:var(--mar);padding:6px 4px 4px;text-align:center;box-shadow:0 3px 0 var(--tinta)}
+.forma.on{outline:3px solid var(--sol);outline-offset:2px}
+.forma svg{width:100%;height:56px;display:block}
+.forma b{display:block;font:800 11px var(--display);color:var(--papel);margin-top:3px;line-height:1.1}
+.desc{font-size:13.5px;color:var(--tinta-2);margin-top:10px}
+.reg{display:flex;flex-direction:column;gap:9px;margin-top:10px}
+.reg label{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14.5px}
+.tg{width:40px;height:24px;border:var(--borda);border-radius:999px;background:var(--papel-2);position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--tinta)}
+.tg.on{background:var(--ok)}
+.tg.on::after{left:19px;background:var(--papel)}
+.eq{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.eq .l{display:grid;grid-template-columns:92px 1fr 30px;align-items:center;gap:10px;font-weight:700;font-size:13.5px}
+.eq .bar{height:14px;border:2px solid var(--tinta);border-radius:999px;background:var(--papel-2);overflow:hidden}
+.eq .bar i{display:block;height:100%}
+.eq .v{font:800 14px var(--display);text-align:right}
+.lin{display:flex;align-items:center;justify-content:space-between;gap:10px}
+</style>
+</head>
+<body>
+<svg class="ondas" id="ondas" viewBox="0 0 1440 900" preserveAspectRatio="none"></svg>
+<div class="tela">
+  <div class="esq">
+    <div class="topo"><div><h1>Escolha a ilha</h1><p>Cada partida sorteia terrenos, números e portos. Regras clássicas, 4 jogadores.</p></div></div>
+    <div class="prev" id="prev">
+      <div class="codigo"><div class="peca"><small>CÓDIGO</small><span id="cod"></span></div><button class="bt sol">Sortear outra</button><button class="bt peq">Copiar código</button></div>
+    </div>
+  </div>
+  <div class="dir">
+    <div class="peca painel">
+      <div class="rot">Formato</div>
+      <div class="formas" id="formas"></div>
+      <div class="desc" id="fdesc"></div>
+    </div>
+    <div class="peca painel">
+      <div class="rot">Regras do sorteio</div>
+      <div class="reg">
+        <label><span class="tg on"></span>6 e 8 nunca vizinhos</label>
+        <label><span class="tg on"></span>Números iguais não se encostam</label>
+        <label><span class="tg on"></span>Evitar 3 terrenos iguais juntos</label>
+        <label><span class="tg"></span>Portos nos mesmos lugares de sempre</label>
+      </div>
+    </div>
+    <div class="peca painel">
+      <div class="lin"><div class="rot">Equilíbrio da ilha</div><span class="rot" style="color:var(--ok)">bem equilibrada</span></div>
+      <div class="eq" id="eq"></div>
+      <div class="desc">Soma das chances de cada recurso sair nos dados (pontinhos das fichas).</div>
+    </div>
+    <div class="peca painel">
+      <div class="lin"><div><div class="rot">Dados</div><div class="desc" style="margin-top:4px">Equilibrados: cada soma sai na proporção certa ao longo da partida, sem sequências absurdas.</div></div></div>
+      <div style="margin-top:10px" class="seg"><span>Aleatórios</span><span class="on">Equilibrados</span></div>
+    </div>
+    <button class="bt vinho grande" style="margin-top:auto">Jogar nesta ilha</button>
+  </div>
+</div>
+<script src="../pecas.js"></script>
+<script src="jogo.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const q=new URLSearchParams(location.search);
+const forma=q.get('forma')||'classico', seed=+(q.get('seed')||427);
+// ondas do fundo
+(function(){ const R=rng(5); let o=''; for(let i=0;i<46;i++) o+=pill(R.rr(0,1440),R.rr(0,900),R.rr(40,110),9,i%3?'#2f5d99':'#3f74b8'); $('ondas').innerHTML=o; })();
+
+const mapa=gerarMapa(forma,seed);
+const t=tabuleiroV2(mapa,{R:58});
+$('prev').insertAdjacentHTML('afterbegin',t.svg);
+$('cod').textContent='TRR-'+seed.toString(36).toUpperCase().padStart(4,'0');
+$('formas').innerHTML=Object.entries(FORMATOS).map(([k,F])=>`<div class="forma ${k===forma?'on':''}">${tabuleiroV2(gerarMapa(k,seed),{R:20,mini:true,pad:.05}).svg}<b>${F.nome}</b></div>`).join('');
+$('fdesc').innerHTML=`<b>${FORMATOS[forma].nome}.</b> ${FORMATOS[forma].desc}. 19 terrenos, 9 portos.`;
+const tot={}; mapa.tiles.forEach(t=>{ if(t.num) tot[t.res]=(tot[t.res]||0)+PIPS(t.num); });
+const n={madeira:4,argila:3,la:4,trigo:4,pedra:3};
+$('eq').innerHTML=['madeira','argila','la','trigo','pedra'].map(r=>`<div class="l"><span style="display:flex;gap:7px;align-items:center">${iconeV2(r,20)}${RES[r].nome}</span><span class="bar"><i style="width:${Math.min(100,tot[r]/16*100)}%;background:${PAL[RES[r].pal].a}"></i></span><span class="v">${tot[r]}</span></div>`).join('');
+</script>
+</body>
+</html>

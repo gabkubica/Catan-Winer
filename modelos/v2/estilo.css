@@ -1,0 +1,37 @@
+/* Terroir v2 · interface de jogo: mar de fundo, peças de papel com contorno de tinta e sombra dura */
+:root{
+  --mar:#24497e; --mar-2:#2f5d99; --mar-3:#3f74b8;
+  --papel:#fffaf2; --papel-2:#f4ead3; --papel-3:#ead9b5;
+  --tinta:#221c1e; --tinta-2:#5a4f52; --tinta-3:#7d7174;
+  --vinho:#7a1f35; --sol:#e0563b; --ok:#2f8f5b; --ok-bg:#d7eddf; --nao:#a8351f; --nao-bg:#f8dcd3; --talvez:#9a6a14; --talvez-bg:#f7e9c6;
+  --display:"Bricolage Grotesque","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --body:"Figtree","Avenir Next","Segoe UI",system-ui,sans-serif;
+  --borda:2.5px solid var(--tinta);
+  --sombra:0 5px 0 var(--tinta);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--mar);color:var(--tinta);font:15px/1.45 var(--body);-webkit-font-smoothing:antialiased;overflow:hidden;position:relative}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.55;mix-blend-mode:multiply;z-index:50;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .14'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>")}
+h1,h2,h3{font-family:var(--display);font-weight:800;letter-spacing:-.02em;line-height:1.05;margin:0}
+.ondas{position:fixed;inset:0;z-index:0;pointer-events:none}
+.num{font-family:var(--display);font-weight:800}
+.porto-t{font-family:var(--display);font-weight:800}
+.carta-nome{font:800 11.5px var(--display)}
+.carta-n{font:800 13px var(--display)}
+
+.peca{background:var(--papel);border:var(--borda);border-radius:20px;box-shadow:var(--sombra)}
+.rot{font:800 11px var(--display);letter-spacing:.09em;text-transform:uppercase;color:var(--tinta-3)}
+.bt{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:var(--borda);background:var(--papel);border-radius:999px;padding:9px 18px;font:800 15px var(--display);letter-spacing:-.01em;color:var(--tinta);box-shadow:0 4px 0 var(--tinta);white-space:nowrap;cursor:pointer}
+.bt.vinho{background:var(--vinho);color:var(--papel)}
+.bt.sol{background:var(--sol);color:var(--papel)}
+.bt.ok{background:var(--ok);color:var(--papel)}
+.bt.grande{padding:14px 28px;font-size:18px;box-shadow:0 5px 0 var(--tinta)}
+.bt.peq{padding:5px 12px;font-size:13px;box-shadow:0 3px 0 var(--tinta)}
+.bt.off{opacity:.45}
+.seg{display:inline-flex;border:var(--borda);border-radius:999px;background:var(--papel);overflow:hidden;box-shadow:0 3px 0 var(--tinta)}
+.seg span{padding:7px 15px;font:800 14px var(--display);border-left:2px solid var(--tinta)}
+.seg span:first-child{border-left:0}
+.seg span.on{background:var(--tinta);color:var(--papel)}
+.ico{display:inline-block;vertical-align:middle}
