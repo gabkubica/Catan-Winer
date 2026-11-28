@@ -16,6 +16,7 @@ const U = { modo:null, resolve:null, fimTurno:null, origem:null, gratis:0, ocupa
             ini:{formato:'classico', seed: aleatorio(1679616), ritmo:700, navios:null} };
 const corDe = j => PLAYERS[G.jogadores[j].cor];
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const cel = () => window.matchMedia('(max-width: 760px)').matches;
 
 /* ---------- fundo ---------- */
 (function(){ const Rr=rngSeed(5); let o=''; for(let i=0;i<54;i++) o+=pill(Rr.rr(0,1440),Rr.rr(0,900),Rr.rr(40,110),8,i%3?'#2f5d99':'#3f74b8'); o+=birds(3,180,820,6,'#9dbde4'); $('ondas').innerHTML=o; })();
@@ -118,11 +119,11 @@ function renderTabuleiro(){
   // alvos clicáveis
   let al='';
   const m=U.modo;
-  if(m==='aldeia'||m==='fund-aldeia') lugaresAldeia(G,HUMANO,m==='fund-aldeia').forEach(vk=>{ const v=G.V.get(vk),[x,y]=P(v.x,v.y); al+=`<g class="alvo-v" data-v="${vk}"><circle cx="${f(x)}" cy="${f(y)}" r="20" fill="transparent"/><circle class="anel" cx="${f(x)}" cy="${f(y)}" r="10" fill="#fffaf2" stroke="#221c1e" stroke-width="2.5"/><circle cx="${f(x)}" cy="${f(y)}" r="3.5" fill="#e0457b"/></g>`; });
+  if(m==='aldeia'||m==='fund-aldeia') lugaresAldeia(G,HUMANO,m==='fund-aldeia').forEach(vk=>{ const v=G.V.get(vk),[x,y]=P(v.x,v.y); al+=`<g class="alvo-v" data-v="${vk}"><circle cx="${f(x)}" cy="${f(y)}" r="${cel()?30:20}" fill="transparent"/><circle class="anel" cx="${f(x)}" cy="${f(y)}" r="10" fill="#fffaf2" stroke="#221c1e" stroke-width="2.5"/><circle cx="${f(x)}" cy="${f(y)}" r="3.5" fill="#e0457b"/></g>`; });
   if(m==='cidade') lugaresCidade(G,HUMANO).forEach(vk=>{ const v=G.V.get(vk),[x,y]=P(v.x,v.y); al+=`<g class="alvo-v" data-v="${vk}"><circle cx="${f(x)}" cy="${f(y)}" r="22" fill="transparent"/><circle class="anel" cx="${f(x)}" cy="${f(y)}" r="19" fill="none" stroke="#fffaf2" stroke-width="3.5" stroke-dasharray="5 4"/></g>`; });
   if(m==='estrada'||m==='fund-estrada'||m==='estrada-gratis') lugaresEstrada(G,HUMANO,m==='fund-estrada'?U.origem:null).forEach(ek=>{ const e=G.E.get(ek), a=G.V.get(e.a), b=G.V.get(e.b);
     const A=P(a.x+(b.x-a.x)*.2,a.y+(b.y-a.y)*.2), Bp=P(b.x+(a.x-b.x)*.2,b.y+(a.y-b.y)*.2), d=`M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}`;
-    al+=`<g class="alvo-e" data-e="${ek}"><path d="${d}" stroke="transparent" stroke-width="24"/><path class="tr" d="${d}" stroke="#fffaf2" stroke-opacity=".75" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 13"/></g>`; });
+    al+=`<g class="alvo-e" data-e="${ek}"><path d="${d}" stroke="transparent" stroke-width="${cel()?36:24}"/><path class="tr" d="${d}" stroke="#fffaf2" stroke-opacity=".75" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 13"/></g>`; });
   if(m==='navio'||m==='fund-estrada'||m==='estrada-gratis') lugaresNavio(G,HUMANO,m==='fund-estrada'?U.origem:null).forEach(ek=>{ const [x,y]=meioMar(ek);
     al+=`<g class="alvo-e" data-n="${ek}"><circle class="tr" cx="${f(x)}" cy="${f(y)}" r="${f(R*.26)}" fill="#0e2a4f" fill-opacity=".55" stroke="#fffaf2" stroke-opacity=".85" stroke-width="2.5" stroke-dasharray="4 4"/><g opacity=".7">${navioSVG(x,y+R*.03,R*.3,'#9dbde4','#9dbde4',true)}</g></g>`; });
   if(m==='ladrao') G.tiles.forEach(t=>{ if(t.id===G.ladrao) return; const [x,y]=P(...hx(t.q,t.r)); al+=`<g class="alvo-t" data-t="${t.id}"><path d="${hexPath(x,y,R-6,R*.1)}" fill="#fffaf2" fill-opacity=".06" stroke="#fffaf2" stroke-width="3" stroke-dasharray="7 6"/></g>`; });
@@ -144,7 +145,7 @@ function orientar(cubo,v,giros){
 async function animarDados(d1,d2){
   const palco=$('palco');
   palco.classList.remove('sai');
-  palco.innerHTML=`<div class="par"><div class="lanca a">${dado3dHTML(84)}</div><div class="lanca b">${dado3dHTML(84)}</div><div class="res" id="res-dados">${d1+d2}</div></div>`;
+  palco.innerHTML=`<div class="par"><div class="lanca a">${dado3dHTML(cel()?60:84)}</div><div class="lanca b">${dado3dHTML(cel()?60:84)}</div><div class="res" id="res-dados">${d1+d2}</div></div>`;
   const cubos=palco.querySelectorAll('.cubo');
   cubos.forEach(c=>{ c.style.transform=`rotateZ(${Math.random()*360}deg) rotateX(${Math.random()*360}deg) rotateY(${Math.random()*360}deg)`; });
   palco.getBoundingClientRect();
@@ -176,13 +177,9 @@ function renderLateral(){
     const chips=[]; if(G.maiorEstrada===j) chips.push(`<span class="chip ouro">${icoEstrada}Maior estrada</span>`); if(G.maiorExercito===j) chips.push(`<span class="chip ouro">${icoEspada}Maior exército</span>`);
     if(G.bonusIlha[j]) chips.push(`<span class="chip ouro" title="Pontos por ilhas novas">ilha nova +${G.bonusIlha[j]}</span>`);
     chips.push(`<span class="chip" title="Cavaleiros jogados">${icoEspada}${p.cavaleiros}</span>`, `<span class="chip" title="Maior trecho de estrada">${icoEstrada}${(G.comprimentos||[])[j]||0}</span>`);
-    const prod=Bot.producao(G,j), nums=[...new Set(Object.entries(G.edif).filter(([,e])=>e.j===j).flatMap(([vk])=>G.V.get(vk).tiles.map(id=>G.tiles[id].num).filter(Boolean)))].sort((a,b)=>a-b);
-    const portos=portosDe(G,j);
-    const det=`<div class="det">
-      <div class="lin"><span class="rot">Produz no</span>${nums.length?nums.map(n=>`<span class="fn ${n===6||n===8?'q':''}">${n}</span>`).join(''):'—'}</div>
-      <div class="lin"><span class="rot">Recursos</span>${RECURSOS.filter(r=>prod[r]).map(r=>`<span class="chip">${iconeV2(r,14)}${prod[r]}</span>`).join('')||'—'}</div>
-      <div class="lin"><span class="rot">Portos</span>${portos.length?portos.map(t=>`<span class="chip">${t==='3:1'?'3:1':iconeV2(t,14)+'2:1'}</span>`).join(''):'nenhum'}</div>
-      <div class="lin"><span class="rot">Peças</span><span class="chip">${restam(G,j,'estrada')} estradas</span><span class="chip">${restam(G,j,'aldeia')} aldeias</span><span class="chip">${restam(G,j,'cidade')} cidades</span>${G.usaNavios?`<span class="chip">${restam(G,j,'navio')} navios</span>`:''}</div></div>`;
+    const det=detJogador(j);
+    if(cel()){ const ch=U.chips.filter(x=>x.j===j).map(x=>`<div class="ganhou ${x.cls||''}" style="animation-delay:-${agora-x.t0}ms">${x.html}</div>`).join('');
+      return `<div class="jogc ${vez?'vez':''}" style="border-top-color:${c.cor==='#fffaf2'?'#d6c9ba':c.cor}" data-acao="expandir" data-j="${j}">${ch}${avatarV2(p.cor,28,p.av)}<div class="pc">${pts}</div><div class="nc">${vez?'<i>● </i>':''}${p.nome}</div><div class="cc"><span>${icoCartas}${total(p.mao)}</span><span>${icoDev}${p.dev.length}</span>${G.maiorEstrada===j?icoEstrada:''}${G.maiorExercito===j?icoEspada:''}</div></div>`; }
     const ch=U.chips.filter(x=>x.j===j).map(x=>`<div class="ganhou ${x.cls||''}" style="animation-delay:-${agora-x.t0}ms">${x.html}</div>`).join('');
     return `<div class="jog ${vez?'vez':''} ${U.abertos.has(j)?'aberto':''}" data-acao="expandir" data-j="${j}">${ch}
       <div class="l1"><span class="cor" style="background:${c.cor}"></span>${avatarV2(p.cor,38,p.av)}
@@ -192,9 +189,19 @@ function renderLateral(){
       <div class="l2">${chips.join('')}<span class="chip" style="margin-left:auto">${U.abertos.has(j)?'menos ▴':'mais ▾'}</span></div>${det}</div>`;
   }).join('');
   // registro
+  if(cel()) return;
   const lg=$('log'), noFim=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-30;
   lg.innerHTML = G.log.slice(-80).map(e=>{ const c=e.j!==null?corDe(e.j).cor:'#7d7174'; const nome=e.j!==null?G.jogadores[e.j].nome:''; const t=nome&&e.txt.startsWith(nome)?`<b>${nome}</b>${e.txt.slice(nome.length)}`:e.txt; return `<div><span class="c" style="background:${c}"></span>${t}</div>`; }).join('');
   if(noFim) lg.scrollTop=lg.scrollHeight;
+}
+function detJogador(j){
+  const prod=Bot.producao(G,j), nums=[...new Set(Object.entries(G.edif).filter(([,e])=>e.j===j).flatMap(([vk])=>G.V.get(vk).tiles.map(id=>G.tiles[id].num).filter(Boolean)))].sort((a,b)=>a-b);
+  const portos=portosDe(G,j);
+  return `<div class="det">
+      <div class="lin"><span class="rot">Produz no</span>${nums.length?nums.map(n=>`<span class="fn ${n===6||n===8?'q':''}">${n}</span>`).join(''):'—'}</div>
+      <div class="lin"><span class="rot">Recursos</span>${RECURSOS.filter(r=>prod[r]).map(r=>`<span class="chip">${iconeV2(r,14)}${prod[r]}</span>`).join('')||'—'}</div>
+      <div class="lin"><span class="rot">Portos</span>${portos.length?portos.map(t=>`<span class="chip">${t==='3:1'?'3:1':iconeV2(t,14)+'2:1'}</span>`).join(''):'nenhum'}</div>
+      <div class="lin"><span class="rot">Restam</span><span class="chip">${restam(G,j,'estrada')} estradas</span><span class="chip">${restam(G,j,'aldeia')} aldeias</span><span class="chip">${restam(G,j,'cidade')} cidades</span>${G.usaNavios?`<span class="chip">${restam(G,j,'navio')} navios</span>`:''}</div></div>`;
 }
 function chip(j,html,cls=''){ U.chips.push({j,html,cls,t0:Date.now()}); }
 
@@ -215,19 +222,22 @@ function podeConstruir(t){
 }
 function renderBase(){
   const P=G.jogadores[HUMANO], m=P.mao;
-  const mao = RECURSOS.map(r=>`<button class="cr ${m[r]?'':'zero'} ${U.pula&&U.pula.has(r)?'pula':''}" data-acao="carta-res" data-r="${r}" title="${RES[r].nome}: clique para trocar">${cartaV2(r,62,88,m[r])}</button>`).join('');
+  const mao = RECURSOS.map(r=>`<button class="cr ${m[r]?'':'zero'} ${U.pula&&U.pula.has(r)?'pula':''}" data-acao="carta-res" data-r="${r}" title="${RES[r].nome}: clique para trocar">${cel()?cartaV2(r,48,66,m[r]):cartaV2(r,62,88,m[r])}</button>`).join('');
   const tipos=['cavaleiro','estradas','fartura','monopolio','ponto'];
   const devs = tipos.map(t=>{ const cs=P.dev.filter(d=>d.tipo===t); if(!cs.length) return ''; const pode=podeJogarDev(G,HUMANO,t)&&!U.ocupado&&!U.modo&&G.vencedor===null; const nova=cs.every(d=>d.turno===G.turno)&&t!=='ponto';
     return `<button class="dv ${t==='ponto'?'ponto':''} ${pode?'pode':''} ${nova?'nova':''}" data-acao="jogar-dev" data-t="${t}" title="${DEV_INFO[t].nome}: ${DEV_INFO[t].desc}">${devIcone(t)}${DEV_INFO[t].nome}${cs.length>1?`<span class="q">${cs.length}</span>`:''}</button>`; }).join('');
   const BTS=[['estrada','Estrada']].concat(G.usaNavios?[['navio','Navio']]:[],[['aldeia','Aldeia'],['cidade','Cidade'],['carta','Carta']]);
   const cons = BTS.map(([t,n])=>{ const ok=podeConstruir(t); const rest = t==='carta'?`${G.baralho.length} no monte`:`restam ${restam(G,HUMANO,t)}`;
-    return `<button class="cb ${U.modo===t?'sel':''}" data-acao="construir" data-t="${t}" ${ok||U.modo===t?'':'disabled'}>${t==='navio'?`<svg width="34" height="34" viewBox="0 0 34 34">${navioSVG(17,19,30,PLAYERS[P.cor].cor,PLAYERS[P.cor].traco)}</svg>`:pecaIcone(t,P.cor,34)}<b>${n}</b><span class="custo">${RECURSOS.flatMap(r=>Array(CUSTO[t][r]||0).fill(r)).map(r=>iconeV2(r,13)).join('')}</span><small>${rest}</small></button>`; }).join('');
+    return `<button class="cb ${U.modo===t?'sel':''}" data-acao="construir" data-t="${t}" ${ok||U.modo===t?'':'disabled'}>${t==='navio'?`<svg width="34" height="34" viewBox="0 0 34 34">${navioSVG(17,19,30,PLAYERS[P.cor].cor,PLAYERS[P.cor].traco)}</svg>`.replace(/width="34" height="34"/,cel()?'width="22" height="22"':'width="34" height="34"'):pecaIcone(t,P.cor,cel()?22:34)}<b>${n}</b><span class="custo">${RECURSOS.flatMap(r=>Array(CUSTO[t][r]||0).fill(r)).map(r=>iconeV2(r,13)).join('')}</span><small>${rest}</small></button>`; }).join('');
   const d=G.dados||G.ultimosDados;
-  const bandeja=`<div class="peca bandeja">${d?dadoChato(d[0])+dadoChato(d[1])+`<span class="soma">${d[0]+d[1]}</span>`:dadoChato(1)+dadoChato(1)+'<span class="soma">–</span>'}</div>`;
+  const ds=cel()?26:34;
+  const bandeja=`<div class="peca bandeja">${d?dadoChato(d[0],ds)+dadoChato(d[1],ds)+`<span class="soma">${d[0]+d[1]}</span>`:dadoChato(1,ds)+dadoChato(1,ds)+'<span class="soma">–</span>'}</div>`;
   let bts='';
   if(minhaVez() && !G.rolou) bts=`<button class="bt sol grande" data-acao="rolar" ${U.ocupado||U.modo?'disabled':''}>Rolar dados</button>`;
   else bts=`<div style="display:flex;gap:6px"><button class="bt" style="flex:1;padding:9px 8px" data-acao="comercio" ${podeAgir()?'':'disabled'}>Comércio</button><button class="bt vinho" style="flex:1;padding:9px 8px" data-acao="passar" ${podeAgir()?'':'disabled'}>Passar</button></div>`;
-  $('base').innerHTML = `<div class="mao">${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}<div class="sp"></div><div class="construir">${cons}</div><div class="acoes">${bandeja}${bts}</div>`;
+  $('base').innerHTML = cel()
+    ? `<div class="linha-mao"><div class="mao">${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}</div><div class="construir">${cons}</div><div class="acoes">${bandeja}${bts}</div>`
+    : `<div class="mao">${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}<div class="sp"></div><div class="construir">${cons}</div><div class="acoes">${bandeja}${bts}</div>`;
 }
 function devIcone(t){
   const s=30;
@@ -267,6 +277,7 @@ function render(){
     else if(r.j===HUMANO) toast(`Você roubou 1 ${RES[r.r].nome} de ${G.jogadores[r.v].nome}`, 'ok');
     chip(r.j,`+1 ${icoCartas}`); chip(r.v,`−1 ${icoCartas}`,'perdeu'); renderLateral(); }
   if(G.vencedor!==null && U.fimTurno){ const f=U.fimTurno; U.fimTurno=null; f(); }
+  salvar();
 }
 function toast(txt,tipo=''){ const d=document.createElement('div'); d.className='toast peca'; if(tipo==='nao') d.style.background='#f8dcd3'; if(tipo==='ok') d.style.background='#d7eddf'; d.textContent=txt; document.body.appendChild(d); setTimeout(()=>d.remove(),2900); }
 
@@ -312,7 +323,7 @@ function renderComercio(){
   abrir(`<div class="modal" style="max-width:760px">
     <div class="cab"><h2>Comércio</h2><button class="bt ic x" data-acao="fechar">✕</button></div>
     <div class="lados">
-      <div class="lado"><div class="rot"><span>Você dá</span><span>taxa do banco em cada carta</span></div><div class="recs">${RECURSOS.map(r=>cel(r,'dar')).join('')}</div></div>
+      <div class="lado"><div class="rot"><span>Você dá</span><span class="dica">taxa do banco em cada carta</span></div><div class="recs">${RECURSOS.map(r=>cel(r,'dar')).join('')}</div></div>
       <div class="lado"><div class="rot"><span>Você recebe</span></div><div class="recs">${RECURSOS.map(r=>cel(r,'rec')).join('')}</div></div>
     </div>${resps}
     <div class="botoes"><button class="bt" data-acao="t-limpar">Limpar</button><button class="bt ok" data-acao="t-banco" ${okBanco?'':'disabled'}>Trocar com o banco</button><button class="bt sol" data-acao="t-propor" ${okProp?'':'disabled'}>Propor aos jogadores</button></div></div>`);
@@ -376,6 +387,38 @@ function abrirOferta(de,dar,rec,res){
     <div class="botoes"><button class="bt" data-acao="o-nao">Recusar</button><button class="bt ok" data-acao="o-sim" ${pode?'':'disabled'}>Aceitar</button></div></div>`);
 }
 
+/* ---- folhas do celular: jogador e registro ---- */
+function abrirJogador(j){
+  U.janela='jogador';
+  const p=G.jogadores[j], eu=j===HUMANO;
+  const chips=[]; if(G.maiorEstrada===j) chips.push(`<span class="chip ouro">${icoEstrada}Maior estrada</span>`); if(G.maiorExercito===j) chips.push(`<span class="chip ouro">${icoEspada}Maior exército</span>`); if(G.bonusIlha[j]) chips.push(`<span class="chip ouro">ilha nova +${G.bonusIlha[j]}</span>`);
+  chips.push(`<span class="chip">${icoCartas}${total(p.mao)} cartas</span>`,`<span class="chip">${icoDev}${p.dev.length} desenv.</span>`,`<span class="chip">${icoEspada}${p.cavaleiros} cavaleiros</span>`,`<span class="chip">${icoEstrada}estrada ${(G.comprimentos||[])[j]||0}</span>`);
+  abrir(`<div class="modal folha-jog"><div class="cab">${avatarV2(p.cor,44,p.av)}<div><h2>${p.nome}</h2><div class="rot">${p.bot?PERFIS[p.perfil].estilo:'você'}</div></div><div class="pts" style="margin-left:auto">${pontos(G,j,!eu)}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${chips.join('')}</div>${detJogador(j)}
+    <div class="botoes"><button class="bt" data-acao="fechar">Fechar</button></div></div>`);
+}
+function abrirRegistro(){
+  U.janela='registro';
+  const linhas=G.log.slice(-60).reverse().map(e=>{ const c=e.j!==null?corDe(e.j).cor:'#7d7174'; const nome=e.j!==null?G.jogadores[e.j].nome:''; const t=nome&&e.txt.startsWith(nome)?`<b>${nome}</b>${e.txt.slice(nome.length)}`:e.txt; return `<div><span class="c" style="background:${c}"></span>${t}</div>`; }).join('');
+  abrir(`<div class="modal"><div class="cab"><h2>Registro</h2><button class="bt ic x" data-acao="fechar">✕</button></div><div class="folha-log">${linhas}</div></div>`);
+}
+
+/* =========================================================
+   SALVAMENTO AUTOMÁTICO (no navegador deste aparelho)
+   ========================================================= */
+const CHAVE='terroir:partida:v1';
+const CAMPOS=['edif','estr','navios','banco','baralho','ladrao','vez','turno','rodada','fase','rolou','devJogada','dados','ultimosDados','maiorEstrada','maiorExercito','log','estatDados','bonusIlha','ordem','comprimentos','ultimoRoubo','usaNavios'];
+function salvar(){
+  if(!G||!IO||!IO.vivo||G.fase!=='jogo'||G.vencedor!==null||G.emProcesso||U.ocupado||U.janela||U.modo) return;
+  const o={v:1,formato:G.mapa.formato,seed:G.mapa.seed,ritmo:U.ritmo,quando:Date.now()};
+  CAMPOS.forEach(k=>o[k]=G[k]);
+  o.ilhasDe=G.ilhasDe.map(s=>[...s]);
+  o.jog=G.jogadores.map(p=>({mao:p.mao,dev:p.dev,cavaleiros:p.cavaleiros,pub:p.pub}));
+  try{ localStorage.setItem(CHAVE, JSON.stringify(o)); }catch(e){}
+}
+function lerSalvo(){ try{ const s=localStorage.getItem(CHAVE); return s?JSON.parse(s):null; }catch(e){ return null; } }
+function apagarSalvo(){ try{ localStorage.removeItem(CHAVE); }catch(e){} }
+
 /* ---- menu, início e fim ---- */
 function miniMapa(mapa,Rr=13){
   const g=geometria(mapa,Rr); let o='';
@@ -387,7 +430,9 @@ function abrirInicio(){
   const I=U.ini, mapa=gerarMapa(I.formato,I.seed), F=FORMATOS[I.formato];
   const nav = I.navios===null ? mapa.navios : I.navios; mapa.navios=nav;
   const prev=desenharBase(mapa,40,'p');
-  abrir(`<div class="modal inicio"><div class="cab">${$('marca').innerHTML.replace('Terroir','')}<h2>Nova partida</h2></div>
+  const sv=lerSalvo();
+  const cont = sv ? `<div class="retomar"><div><b>Partida em andamento</b>Rodada ${sv.rodada} · ilha ${codigoDe(sv.seed)} · ${FORMATOS[sv.formato]?FORMATOS[sv.formato].nome:''}</div><button class="bt ok" data-acao="continuar">Continuar</button></div>` : '';
+  abrir(`<div class="modal inicio"><div class="cab">${$('marca').innerHTML.replace('Terroir','')}<h2>Nova partida</h2></div>${cont}
     <div class="ini-grid"><div>
       <div class="rot" style="margin-bottom:8px">Formato da ilha</div>
       <div class="formas">${Object.entries(FORMATOS).map(([k,Fm])=>`<button class="forma ${k===I.formato?'on':''}" data-acao="i-forma" data-f="${k}" title="${Fm.desc}">${miniMapa(gerarMapa(k,I.seed))}<b>${Fm.nome}</b></button>`).join('')}</div>
@@ -425,15 +470,7 @@ function abrirFim(){
 /* =========================================================
    PARTIDA
    ========================================================= */
-function iniciar(formato,seed,navios=null){
-  if(IO) IO.vivo=false;
-  U.modo=null; U.resolve=null; U.fimTurno=null; U.ocupado=false; U.troca=null; U.chips=[]; U.realce=null; U.ultimoRoubo=-1;
-  fechar();
-  G=novaPartida({formato,seed,jogadores:PESSOAS,navios});
-  G.mapa.navios=G.usaNavios;
-  G.ordem=embaralharReal([0,1,2,3]);
-  U.ritmo=U.ini.ritmo;
-  montarTabuleiro();
+function criarIO(){
   const io = {
     vivo:true, ritmo:U.ritmo,
     sleep: ms => io.vivo ? sleep(ms) : new Promise(()=>{}),
@@ -447,17 +484,67 @@ function iniciar(formato,seed,navios=null){
     humanoLadrao(){ return new Promise(res=>{ U.modo='ladrao'; U.resolve=res; render(); }); },
     humanoOferta(k,de,dar,rec){ return new Promise(res=>abrirOferta(de,dar,rec,res)); },
   };
-  IO=io;
+  return io;
+}
+function limparUI(){
+  if(IO) IO.vivo=false;
+  U.modo=null; U.resolve=null; U.fimTurno=null; U.ocupado=false; U.troca=null; U.chips=[]; U.realce=null; U.ultimoRoubo=-1;
+  zoomReset(); fechar();
+}
+function rodarPartida(retomando){
+  const io=IO;
+  executarPartida(G,io,retomando).then(()=>{ if(io.vivo){ apagarSalvo(); render(); setTimeout(()=>{ if(io.vivo) abrirFim(); },900); } });
+}
+function iniciar(formato,seed,navios=null){
+  limparUI(); apagarSalvo();
+  G=novaPartida({formato,seed,jogadores:PESSOAS,navios});
+  G.mapa.navios=G.usaNavios;
+  G.ordem=embaralharReal([0,1,2,3]);
+  U.ritmo=U.ini.ritmo;
+  montarTabuleiro();
+  IO=criarIO();
   log(G, `Ordem: ${G.ordem.map(j=>G.jogadores[j].nome).join(' → ')}`);
   render();
-  executarPartida(G,io).then(()=>{ if(io.vivo){ render(); setTimeout(()=>{ if(io.vivo) abrirFim(); },900); } });
+  rodarPartida(false);
 }
+function retomar(s){
+  limparUI();
+  G=novaPartida({formato:s.formato,seed:s.seed,jogadores:PESSOAS,navios:s.usaNavios});
+  CAMPOS.forEach(k=>{ if(s[k]!==undefined) G[k]=s[k]; });
+  G.ilhasDe=s.ilhasDe.map(a=>new Set(a));
+  s.jog.forEach((x,i)=>Object.assign(G.jogadores[i],x));
+  G.mapa.navios=G.usaNavios; G.emProcesso=false;
+  U.ritmo=s.ritmo||700;
+  montarTabuleiro();
+  Object.keys(G.estr).forEach(k=>U.vistos.add('e'+k)); Object.keys(G.navios).forEach(k=>U.vistos.add('n'+k)); Object.entries(G.edif).forEach(([k,e])=>U.vistos.add('v'+k+e.tipo));
+  IO=criarIO();
+  render();
+  toast('Partida retomada','ok');
+  rodarPartida(true);
+}
+
+/* ---------- zoom com pinça (celular) ---------- */
+const Z={s:1,x:0,y:0,pts:new Map(),ini:null,pan:null,bloq:false};
+function zoomAplicar(){ const t=$('tab'); if(!t) return; t.style.transform = Z.s>1.01 ? `translate(${f(Z.x)}px,${f(Z.y)}px) scale(${f(Z.s*100)/100})` : ''; const b=$('zoom-reset'); if(b) b.hidden = Z.s<=1.01; }
+function zoomReset(){ Z.s=1; Z.x=0; Z.y=0; zoomAplicar(); }
+(function(){
+  const campo=$('campo');
+  const lim=()=>{ const r=campo.getBoundingClientRect(), mx=(Z.s-1)*r.width/2, my=(Z.s-1)*r.height/2; Z.x=Math.max(-mx,Math.min(mx,Z.x)); Z.y=Math.max(-my,Math.min(my,Z.y)); };
+  campo.addEventListener('pointerdown',e=>{ if(e.pointerType!=='touch') return; Z.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(Z.pts.size===2){ const [a,b]=[...Z.pts.values()]; Z.ini={d:Math.hypot(a.x-b.x,a.y-b.y),s:Z.s,x:Z.x,y:Z.y,mx:(a.x+b.x)/2,my:(a.y+b.y)/2}; Z.pan=null; }
+    else if(Z.pts.size===1) Z.pan={x:e.clientX,y:e.clientY,ox:Z.x,oy:Z.y,moveu:false}; });
+  campo.addEventListener('pointermove',e=>{ if(!Z.pts.has(e.pointerId)) return; Z.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(Z.pts.size===2 && Z.ini){ const [a,b]=[...Z.pts.values()], d=Math.hypot(a.x-b.x,a.y-b.y); Z.s=Math.max(1,Math.min(3,Z.ini.s*d/Z.ini.d)); Z.x=Z.ini.x+((a.x+b.x)/2-Z.ini.mx); Z.y=Z.ini.y+((a.y+b.y)/2-Z.ini.my); lim(); zoomAplicar(); Z.bloq=true; }
+    else if(Z.pan && Z.s>1.01){ const dx=e.clientX-Z.pan.x, dy=e.clientY-Z.pan.y; if(Math.hypot(dx,dy)>8) Z.pan.moveu=true; if(Z.pan.moveu){ Z.x=Z.pan.ox+dx; Z.y=Z.pan.oy+dy; lim(); zoomAplicar(); Z.bloq=true; } } });
+  const fim=e=>{ Z.pts.delete(e.pointerId); if(Z.pts.size<2) Z.ini=null; if(!Z.pts.size){ Z.pan=null; setTimeout(()=>{ Z.bloq=false; },60); } };
+  campo.addEventListener('pointerup',fim); campo.addEventListener('pointercancel',fim);
+})();
 
 /* =========================================================
    CLIQUES
    ========================================================= */
 $('tab').addEventListener('click', async ev=>{
-  if(!G) return;
+  if(!G || Z.bloq) return;
   const v=ev.target.closest('[data-v]'), e=ev.target.closest('[data-e]'), t=ev.target.closest('[data-t]'), nv=ev.target.closest('[data-n]');
   const m=U.modo;
   if(v && (m==='fund-aldeia')){
@@ -497,7 +584,10 @@ document.addEventListener('click', async ev=>{
     case 'fechar': if(U.janela==='comercio') U.troca=null; fechar(); break;
     case 'novo-jogo': abrirInicio(); break;
     case 'revanche': iniciar(G.mapa.formato,G.mapa.seed,G.usaNavios); break;
-    case 'expandir': { const j=+d.j; U.abertos.has(j)?U.abertos.delete(j):U.abertos.add(j); renderLateral(); break; }
+    case 'expandir': { const j=+d.j; if(cel()){ abrirJogador(j); break; } U.abertos.has(j)?U.abertos.delete(j):U.abertos.add(j); renderLateral(); break; }
+    case 'registro': if(G) abrirRegistro(); break;
+    case 'continuar': { const s=lerSalvo(); if(s) retomar(s); break; }
+    case 'zoom-reset': zoomReset(); break;
     case 'rolar':
       if(!minhaVez()||G.rolou||U.ocupado) return;
       U.ocupado=true; render(); await rolarDados(G,HUMANO,IO); U.ocupado=false; render(); break;
@@ -549,6 +639,8 @@ document.addEventListener('keydown', ev=>{
   if(ev.key==='Escape'){ if(['aldeia','cidade','estrada','navio'].includes(U.modo)){ U.modo=null; render(); } else if(['comercio','menu'].includes(U.janela)){ fechar(); } }
   if(ev.key===' ' && !U.janela && minhaVez() && !G.rolou && !U.ocupado && !U.modo){ ev.preventDefault(); document.querySelector('[data-acao="rolar"]')?.click(); }
 });
+
+let _rz=null; window.addEventListener('resize',()=>{ clearTimeout(_rz); _rz=setTimeout(()=>{ if(G) render(); },150); });
 
 /* começa: monta uma ilha de fundo e abre a tela inicial */
 G=novaPartida({formato:U.ini.formato,seed:U.ini.seed,jogadores:PESSOAS}); G.ordem=[0,1,2,3]; montarTabuleiro(); render();

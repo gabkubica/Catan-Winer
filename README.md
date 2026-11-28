@@ -8,7 +8,9 @@ Nos mapas com mar há **navios** (da expansão Navegantes): custam 1 madeira e 1
 
 ## Jogar
 
-Abra `jogo/index.html` no navegador (Chrome, Edge ou Firefox no PC). Não precisa instalar nada.
+Abra `jogo/index.html` no navegador. Funciona no PC e no celular (em pé): no celular os jogadores ficam numa faixa no topo, o registro e os detalhes abrem em gavetas e dá para dar zoom no tabuleiro com dois dedos.
+
+A partida é salva sozinha no navegador do aparelho; ao abrir de novo, aparece "Continuar".
 
 ## Pastas
 

@@ -7,10 +7,10 @@
 */
 const IA = (G,j) => G.jogadores[j].ia || Bot;
 
-async function executarPartida(G, io){
+async function executarPartida(G, io, retomar=false){
   const n=G.jogadores.length, ordem=G.ordem;
   const seq=ordem.concat(ordem.slice().reverse());
-  for(let i=0;i<seq.length;i++){
+  for(let i=0;i<seq.length && !retomar;i++){
     const j=seq[i]; G.vez=j; G.etapaFundacao = i<n?1:2; io.mudou();
     if(G.jogadores[j].bot){
       await io.sleep(io.ritmo*1.1);
@@ -25,12 +25,13 @@ async function executarPartida(G, io){
       await io.humanoFundacao(j);
     }
   }
-  G.fase='jogo'; G.rodada=1;
-  log(G,'A partida começou!');
-  let idx=0;
+  if(!retomar){ G.fase='jogo'; G.rodada=1; log(G,'A partida começou!'); }
+  let idx = retomar ? Math.max(0,ordem.indexOf(G.vez)) : 0, continuar=retomar;
   while(G.vencedor===null){
-    const j=ordem[idx]; G.vez=j; G.turno++; G.devJogada=false; G.rolou=false; G.dados=null;
-    if(idx===0 && G.turno>1) G.rodada++;
+    const j=ordem[idx];
+    if(!continuar){ G.vez=j; G.turno++; G.devJogada=false; G.rolou=false; G.dados=null; G.emProcesso=false;
+      if(idx===0 && G.turno>1) G.rodada++; }
+    continuar=false;
     io.mudou();
     if(G.jogadores[j].bot) await (G.jogadores[j].turnoFn || turnoBot)(G,j,io);
     else await io.humanoTurno(j);
@@ -44,12 +45,14 @@ async function executarPartida(G, io){
 
 /* rolar: anima, produz e resolve o 7 */
 async function rolarDados(G,j,io){
+  G.emProcesso=true;
   const d1=d6(), d2=d6();
   await io.animarDados(d1,d2);
   registrarDados(G,d1,d2);
   const s=d1+d2;
   if(s===7){ io.mudou(); await resolverSete(G,j,io); }
   else { const g=produzir(G,s); io.producao(s,g); }
+  G.emProcesso=false;
   io.mudou();
 }
 async function resolverSete(G,j,io){
@@ -61,6 +64,7 @@ async function resolverSete(G,j,io){
   await moverNuvem(G,j,io);
 }
 async function moverNuvem(G,j,io){
+  G.emProcesso=true;
   if(G.jogadores[j].bot){
     await io.sleep(io.ritmo*.6);
     const t=IA(G,j).ladrao(G,j); moverLadrao(G,j,t); io.nuvem(t); io.mudou(); await io.sleep(io.ritmo*.9);
@@ -68,6 +72,7 @@ async function moverNuvem(G,j,io){
   } else {
     await io.humanoLadrao(j);
   }
+  G.emProcesso=false;
   io.mudou();
 }
 
@@ -75,14 +80,16 @@ async function moverNuvem(G,j,io){
 async function turnoBot(G,j,io){
   const R=io.ritmo;
   await io.sleep(R*.6);
-  if(Bot.querCavaleiro(G,j)){ jogarCavaleiroInicio(G,j); io.mudou(); await moverNuvem(G,j,io); }
-  if(G.vencedor!==null) return;
-  await rolarDados(G,j,io);
+  if(!G.rolou){
+    if(Bot.querCavaleiro(G,j)){ G.emProcesso=true; jogarCavaleiroInicio(G,j); io.mudou(); await moverNuvem(G,j,io); }
+    if(G.vencedor!==null) return;
+    await rolarDados(G,j,io);
+  }
   await io.sleep(R*.5);
   let propostas=0, bancos=0;
   for(let it=0; it<25 && G.vencedor===null; it++){
     if(!G.devJogada){
-      if(Bot.querCavaleiro(G,j)){ jogarCavaleiroInicio(G,j); io.mudou(); await moverNuvem(G,j,io); continue; }
+      if(Bot.querCavaleiro(G,j)){ G.emProcesso=true; jogarCavaleiroInicio(G,j); io.mudou(); await moverNuvem(G,j,io); continue; }
       const d=Bot.devs(G,j);
       if(d){
         if(d.tipo==='monopolio') jogarMonopolio(G,j,d.r);
