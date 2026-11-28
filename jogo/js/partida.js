@@ -46,12 +46,22 @@ async function executarPartida(G, io, retomar=false){
 /* rolar: anima, produz e resolve o 7 */
 async function rolarDados(G,j,io){
   G.emProcesso=true;
-  const d1=d6(), d2=d6();
-  await io.animarDados(d1,d2);
+  let d1, d2, ev=null;
+  if(exp(G,'eventos')){ const c=tirarCarta(G); d1=c.d1; d2=c.d2; ev=c.ev; } else { d1=d6(); d2=d6(); }
+  G.dadoEvento = exp(G,'cavaleiros') ? (d6()<=2?'navio':'nada') : null;
+  await io.animarDados(d1,d2,G.dadoEvento);
   registrarDados(G,d1,d2);
   const s=d1+d2;
+  if(G.dadoEvento==='navio'){ const at=avancarBarbaros(G); io.mudou(); if(at) await io.sleep(io.ritmo*1.6); }
   if(s===7){ io.mudou(); await resolverSete(G,j,io); }
-  else { const g=produzir(G,s); io.producao(s,g); }
+  else {
+    const g=produzir(G,s); G.geada=false; io.producao(s,g);
+    for(const p of G.jogadores){ const n=g[p.id].ouro||0; if(!n) continue;
+      const rs = p.bot ? IA(G,p.id).escolherOuro(G,p.id,n) : await io.humanoOuro(p.id,n);
+      rs.forEach(r=>receber(G,p.id,r)); log(G, `${p.nome} tirou ${n} do rio de ouro`, p.id); io.mudou(); }
+    pescar(G,s);
+  }
+  if(ev){ aplicarEvento(G,ev); }
   G.emProcesso=false;
   io.mudou();
 }
@@ -61,14 +71,19 @@ async function resolverSete(G,j,io){
     else descartar(G,k, await io.humanoDescarte(k,n));
     io.mudou();
   }
+  if(!nuvemLiberada(G)){ log(G,'A nuvem só se move depois do primeiro ataque bárbaro'); return; }
   await moverNuvem(G,j,io);
 }
 async function moverNuvem(G,j,io){
+  if(!nuvemLiberada(G)){ log(G,'A nuvem só se move depois do primeiro ataque bárbaro'); return; }
   G.emProcesso=true;
   if(G.jogadores[j].bot){
     await io.sleep(io.ritmo*.6);
-    const t=IA(G,j).ladrao(G,j); moverLadrao(G,j,t); io.nuvem(t); io.mudou(); await io.sleep(io.ritmo*.9);
-    const v=IA(G,j).vitima(G,j,t); if(v!==null) roubar(G,j,v);
+    const esc = IA(G,j).ladraoOuPirata ? IA(G,j).ladraoOuPirata(G,j) : {tipo:'nuvem', t:IA(G,j).ladrao(G,j)};
+    if(esc.tipo==='pirata'){ moverPirata(G,j,esc.m); io.mudou(); await io.sleep(io.ritmo*.9);
+      const vs=vitimasPirata(G,j,esc.m); if(vs.length){ const v=vs.sort((a,b)=>pontos(G,b,true)-pontos(G,a,true))[0]; roubar(G,j,v); } }
+    else { const t=esc.t; moverLadrao(G,j,t); io.nuvem(t); io.mudou(); await io.sleep(io.ritmo*.9);
+      const v=IA(G,j).vitima(G,j,t); if(v!==null) roubar(G,j,v); }
   } else {
     await io.humanoLadrao(j);
   }
@@ -101,6 +116,8 @@ async function turnoBot(G,j,io){
         io.mudou(); await io.sleep(R*.6); continue;
       }
     }
+    if(exp(G,'cavaleiros')){ const k=Bot.expulsar(G,j); if(k){ G.emProcesso=true; G.cav.knights[k].ativo=false; log(G, `${G.jogadores[j].nome} mandou um cavaleiro espantar a nuvem`, j, 'grande'); io.mudou(); await moverNuvem(G,j,io); continue; } }
+    if(exp(G,'pescadores')){ const op=Bot.usarPeixes(G,j); if(op){ await usarPeixesBot(G,j,op,io); io.mudou(); await io.sleep(R*.6); continue; } }
     let a=Bot.melhorAcao(G,j);
     if(a && a.tipo==='banco' && (bancos>=4 || propostas<K.propostas && Bot.proposta(G,j))) a=null;
     if(a){ if(a.tipo==='banco') bancos++;
@@ -139,4 +156,14 @@ async function oferecer(G,j,dar,rec,io){
     if(resp==='aceita' && temRec(G.jogadores[k].mao,rec) && temRec(P.mao,dar)){ trocarJogadores(G,j,k,dar,rec); return true; }
   }
   return false;
+}
+
+/* peixes de um bot */
+async function usarPeixesBot(G,j,op,io){
+  gastarPeixes(G,j,op);
+  if(op==='nuvem'){ const d=G.tiles.find(t=>t.res==='deserto'); G.ladrao=d?d.id:G.ladrao; }
+  else if(op==='roubar'){ const vs=G.jogadores.filter(p=>p.id!==j&&total(p.mao)>0).map(p=>p.id).sort((a,b)=>pontos(G,b,true)-pontos(G,a,true)); if(vs.length) roubar(G,j,vs[0]); }
+  else if(op==='recurso'){ const r=Bot.escolherOuro(G,j,1)[0]; receber(G,j,r); }
+  else if(op==='estrada'){ const pc=Bot.melhorPecaGratis(G,j); if(pc){ const [t,ek]=pc; if(t==='estrada'?podeEstrada(G,j,ek):podeNavio(G,j,ek)) construir(G,j,t,ek,{gratis:true}); } }
+  else if(op==='carta'){ if(G.baralho.length){ G.jogadores[j].dev.push({tipo:G.baralho.pop(),turno:G.turno}); checarVitoria(G); } }
 }

@@ -12,6 +12,7 @@ const PAL = {
   rosa:     {bg:'#f6dde1', a:'#d25a74', b:'#eea3b2', c:'#9c3550'},
   terracota:{bg:'#f1dfd2', a:'#b85f36', b:'#e2a684', c:'#7e3c1e'},
   areia:    {bg:'#f6eedc', a:'#e3b867', b:'#efd9a6', c:'#b98a3a'},
+  ouro:     {bg:'#fbf0c9', a:'#e9b92f', b:'#f7dc7e', c:'#a8780e'},
 };
 const CREAM = '#fffaf2', INK = '#221c1e', WINE = '#7a1f35';
 
@@ -23,6 +24,7 @@ const RES = {
   trigo:   {pal:'mostarda',  nome:'Trigo'},
   pedra:   {pal:'lavanda',   nome:'Pedra'},
   deserto: {pal:'areia',     nome:'Deserto'},
+  ouro:    {pal:'ouro',      nome:'Ouro'},
 };
 
 /* ---------- utilidades ---------- */
@@ -58,6 +60,7 @@ function glyph(res,x,y,s,c,bg){
     case 'trigo': return stalk(x,y+s*.48,s*.95,c);
     case 'pedra': return `<path d="M${f(x-s*.48)} ${f(y+s*.32)}L${f(x-s*.12)} ${f(y-s*.4)}L${f(x+s*.12)} ${f(y+s*.02)}L${f(x+s*.24)} ${f(y-s*.16)}L${f(x+s*.48)} ${f(y+s*.32)}Z" fill="${c}"/>`;
     case 'deserto': return circ(x,y,s*.3,c);
+    case 'ouro': return star(x,y,s*.42,c);
   }
   return '';
 }
@@ -81,6 +84,8 @@ const PLAYERS = {
   azul:  {cor:'#2f6fd6', fundo:'#dde8fa', texto:'#fffaf2', traco:'#221c1e', nome:'Azul'},
   branco:{cor:'#fffaf2', fundo:'#f4ede0', texto:'#221c1e', traco:'#221c1e', nome:'Branco'},
   preto: {cor:'#2a2326', fundo:'#e2dbd6', texto:'#fffaf2', traco:'#fffaf2', nome:'Preto'},
+  laranja:{cor:'#f28b25', fundo:'#fde7cf', texto:'#221c1e', traco:'#221c1e', nome:'Laranja'},
+  turquesa:{cor:'#1fb3aa', fundo:'#d3f1ee', texto:'#221c1e', traco:'#221c1e', nome:'Turquesa'},
 };
 
 /* ---------- terreno: fusão do Cartaz (cor chapada) com os desenhos do Papel ---------- */
@@ -121,6 +126,14 @@ function cenaF(res, W, H, seed){
       o += `<path d="M${f(W*.67)} ${f(H*.4)}L${f(W*.6)} ${f(H*.51)}L${f(W*.65)} ${f(H*.49)}L${f(W*.69)} ${f(H*.53)}L${f(W*.74)} ${f(H*.51)}Z" fill="${CREAM}"/>`;
       o += hill(W,H,H*.84,[[W*.4,H*.03,W*.5]],mid);
       break;
+    case 'ouro':
+      for(let i=0;i<10;i++){const an=Math.PI*(1.05+i*.09),r1=s*.2,r2=s*.32;o+=`<path d="M${f(W*.5+Math.cos(an)*r1)} ${f(H*.5+Math.sin(an)*r1)}L${f(W*.5+Math.cos(an)*r2)} ${f(H*.5+Math.sin(an)*r2)}" stroke="${CREAM}" stroke-width="${f(s*.02)}" stroke-linecap="round"/>`;}
+      o += circ(W*.5,H*.5,s*.16,p.b)+ring(W*.5,H*.5,s*.11,CREAM,s*.015);
+      o += hill(W,H,H*.62,[[W*.75,H*.08,W*.35]],mid);
+      o += `<path d="M0 ${f(H*.8)}Q${f(W*.3)} ${f(H*.68)} ${f(W*.55)} ${f(H*.78)}T${f(W)} ${f(H*.74)}L${f(W)} ${f(H)}L0 ${f(H)}Z" fill="${dark}"/>`;
+      o += `<path d="M0 ${f(H*.86)}Q${f(W*.3)} ${f(H*.76)} ${f(W*.55)} ${f(H*.85)}T${f(W)} ${f(H*.82)}" fill="none" stroke="${p.b}" stroke-width="${f(s*.05)}" stroke-linecap="round"/>`;
+      [[.3,.7],[.62,.66],[.8,.72]].forEach(([x,y],k)=>o+=star(W*x,H*y,s*(.05+k*.01),CREAM));
+      break;
     case 'deserto':
       o += circ(W*.6,H*.4,s*.16,CREAM);
       o += hill(W,H,H*.62,[[W*.25,H*.1,W*.4]],p.b);
@@ -132,7 +145,7 @@ function cenaF(res, W, H, seed){
 }
 
 function predioV2(x,y,j,tipo,R){
-  const P=PLAYERS[j], k=R/54;
+  const P=PLAYERS[j], k=R/48;
   if(tipo==='cidade'){
     const s=1.25*k, d=`M${f(x-17*s)} ${f(y+11*s)}L${f(x-17*s)} ${f(y-3*s)}L${f(x-5*s)} ${f(y-3*s)}L${f(x-5*s)} ${f(y-9*s)}L${f(x+4*s)} ${f(y-18*s)}L${f(x+13*s)} ${f(y-9*s)}L${f(x+13*s)} ${f(y+11*s)}Z`;
     return `<path d="${d}" fill="${P.cor}" stroke="${P.traco}" stroke-width="${f(3*k)}" stroke-linejoin="round"/><rect x="${f(x+1*s)}" y="${f(y-7*s)}" width="${f(6*s)}" height="${f(6*s)}" rx="${f(1.5*s)}" fill="${P.traco}"/>`;
@@ -197,3 +210,24 @@ function desenhaPorto(p, R, ox, oy, mapa){
   return o;
 }
 
+
+/* ---------- peças das expansões ---------- */
+function nevoaSVG(x,y,R,id){
+  let o=`<path d="${hexPath(x,y,R-1.5,R*.1)}" fill="#d9dde6"/>`;
+  o+=cloud(x-R*.55,y-R*.25,R*.16,'#eef0f4')+cloud(x-R*.05,y+R*.2,R*.2,'#c7cdd9')+cloud(x-R*.6,y+R*.45,R*.12,'#eef0f4');
+  o+=`<text x="${f(x+R*.32)}" y="${f(y-R*.12)}" text-anchor="middle" class="num" style="font-size:${f(R*.42)}px" fill="#8b93a6">?</text>`;
+  return o;
+}
+function piratSVG(s){
+  return `<g><path d="M${f(-s*.55)} ${f(s*.05)}L${f(s*.55)} ${f(s*.05)}L${f(s*.36)} ${f(s*.38)}L${f(-s*.36)} ${f(s*.38)}Z" fill="#221c1e" stroke="#fffaf2" stroke-width="2"/><path d="M${f(-s*.02)} ${f(-s*.62)}L${f(-s*.02)} ${f(s*.05)}" stroke="#221c1e" stroke-width="2.5"/><path d="M${f(-s*.02)} ${f(-s*.58)}L${f(-s*.48)} ${f(-s*.05)}L${f(-s*.02)} ${f(-s*.05)}Z" fill="#d23a2a" stroke="#221c1e" stroke-width="2" stroke-linejoin="round"/><path d="M${f(s*.04)} ${f(-s*.5)}L${f(s*.42)} ${f(-s*.05)}L${f(s*.04)} ${f(-s*.05)}Z" fill="#d23a2a" stroke="#221c1e" stroke-width="2" stroke-linejoin="round"/>${circ(-s*.18,-s*.3,s*.07,'#fffaf2')}</g>`;
+}
+/* cavaleiro: escudo na cor do jogador; pontinhos = nível; apagado = inativo */
+function cavaleiroSVG(x,y,cor,nivel,ativo,s=14){
+  const P=PLAYERS[cor];
+  const d=`M${f(x-s)} ${f(y-s*.9)}L${f(x+s)} ${f(y-s*.9)}L${f(x+s)} ${f(y+s*.1)}Q${f(x+s)} ${f(y+s*.9)} ${f(x)} ${f(y+s*1.2)}Q${f(x-s)} ${f(y+s*.9)} ${f(x-s)} ${f(y+s*.1)}Z`;
+  let o=`<path d="${d}" fill="${ativo?P.cor:'#fffaf2'}" stroke="${ativo?P.traco:P.cor==='#fffaf2'?'#221c1e':P.cor}" stroke-width="${ativo?3:3.5}" stroke-linejoin="round"/>`;
+  for(let i=0;i<nivel;i++) o+=circ(x+(i-(nivel-1)/2)*s*.62,y-s*.05,s*.2,ativo?P.traco:(P.cor==='#fffaf2'?'#221c1e':P.cor));
+  return o;
+}
+function muralhaSVG(x,y,R){ return `<circle cx="${f(x)}" cy="${f(y)}" r="${f(R*.42)}" fill="none" stroke="#221c1e" stroke-width="${f(R*.13)}"/><circle cx="${f(x)}" cy="${f(y)}" r="${f(R*.42)}" fill="none" stroke="#c9b48a" stroke-width="${f(R*.08)}" stroke-dasharray="${f(R*.12)} ${f(R*.06)}"/>`; }
+function peixeSVG(x,y,s,c='#fffaf2'){ return `<path d="M${f(x-s)} ${f(y)}Q${f(x-s*.2)} ${f(y-s*.7)} ${f(x+s*.5)} ${f(y)}Q${f(x-s*.2)} ${f(y+s*.7)} ${f(x-s)} ${f(y)}Z" fill="${c}"/><path d="M${f(x+s*.45)} ${f(y)}L${f(x+s)} ${f(y-s*.45)}L${f(x+s)} ${f(y+s*.45)}Z" fill="${c}"/>`; }

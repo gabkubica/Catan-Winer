@@ -4,6 +4,8 @@ Jogo de tabuleiro de colonizar uma ilha (regras clássicas: recursos, troca, lad
 
 Nos mapas com mar há **navios** (da expansão Navegantes): custam 1 madeira e 1 lã, vão pelo mar saindo de uma aldeia no litoral ou de outro navio, e contam na maior estrada. Em mapas com várias ilhas, a primeira aldeia em cada ilha nova vale +1 ponto.
 
+Expansões (liga ou desliga na tela inicial, versões leves para o jogo continuar rápido): pirata, rios de ouro e mover navio; cavaleiros e bárbaros (com muralhas); pescadores; nuvem amigável; mestre do porto; cartas de evento no lugar dos dados; névoa (ilhas escondidas); e mesa grande com 5 ou 6 jogadores. A regra de cada uma está em `jogo/js/expansoes.js`.
+
 11 formatos de ilha: Clássico, Serra, Lua crescente, Estrela, Atol, Rio, Duas ilhas, Ampulheta, Arquipélago e dois sorteados do zero (Continente surpresa e Ilhas surpresa). Cada ilha tem um código para repetir.
 
 ## Jogar

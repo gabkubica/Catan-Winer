@@ -9,11 +9,13 @@ const PESSOAS = [
   {nome:'Sommelier',   bot:true,  cor:'azul',   av:1, perfil:'sommelier'},
   {nome:'Mercadora',   bot:true,  cor:'preto',  av:2, perfil:'mercadora'},
   {nome:'Desbravador', bot:true,  cor:'branco', av:3, perfil:'desbravador'},
+  {nome:'Colheiteira', bot:true,  cor:'laranja', av:0, perfil:'estrategista'},
+  {nome:'Tanoeiro',    bot:true,  cor:'turquesa',av:1, perfil:'sommelier'},
 ];
 let G = null, IO = null;
 const U = { modo:null, resolve:null, fimTurno:null, origem:null, gratis:0, ocupado:false, abertos:new Set([]),
             vistos:new Set(), chips:[], realce:null, sombraDe:null, ritmo:700, ultimoRoubo:-1,
-            ini:{formato:'classico', seed: aleatorio(1679616), ritmo:700, navios:null} };
+            ini:{formato:'classico', seed: aleatorio(1679616), ritmo:700, navios:null, n:4, exp:{}} };
 const corDe = j => PLAYERS[G.jogadores[j].cor];
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 const cel = () => window.matchMedia('(max-width: 760px)').matches;
@@ -53,6 +55,10 @@ function desenharBase(mapa, Rr, pre='b'){
     defs+=`<clipPath id="${id}"><path d="${hexPath(x,y,Rr-1.5,Rr*.1)}"/></clipPath>`;
     o+=`<g clip-path="url(#${id})"><g transform="translate(${f(x-Rr)} ${f(y-Rr)})">${cenaF(t.res,2*Rr,2*Rr,t.id+1)}</g><rect x="${f(x-Rr)}" y="${f(y-Rr)}" width="${f(2*Rr)}" height="${f(2*Rr)}" filter="url(#${gr})"/></g>`; });
   mapa.tiles.forEach(t=>{ if(!t.num) return; const [x,y]=P(...hx(t.q,t.r)); o+=ficha(t,x,y+Rr*.3,Rr); });
+  (mapa.pesqueiros||[]).forEach(p=>{ const [tx,ty]=hx(p.q,p.r), mx=(p.a[0]+p.b[0])/2, my=(p.a[1]+p.b[1])/2, dx=mx-tx, dy=my-ty, L=Math.hypot(dx,dy); const [X,Y]=P(mx+dx/L*.62,my+dy/L*.62);
+    [p.a,p.b].forEach(v=>{ const [vx,vy]=P(...v); o+=`<path d="M${f(vx)} ${f(vy)}L${f(X)} ${f(Y)}" stroke="#9dbde4" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round"/>`; });
+    o+=circ(X,Y,Rr*.3,'#221c1e')+circ(X,Y,Rr*.26,'#3f74b8')+peixeSVG(X-Rr*.02,Y-Rr*.07,Rr*.13);
+    const hot=p.num===6||p.num===8; o+=`<text x="${f(X)}" y="${f(Y+Rr*.17)}" text-anchor="middle" class="num" style="font-size:${f(Rr*.15)}px" fill="${hot?'#f7c6b8':'#fffaf2'}">${p.num}</text>`; });
   return {g, defs, o};
 }
 function montarTabuleiro(){
@@ -61,10 +67,12 @@ function montarTabuleiro(){
   const s=R*.17;
   const gotas=[0,1,2,3].map(k=>`<rect class="gota" x="${f(-R*.24+k*R*.16)}" y="${f(-R*.04)}" width="${f(R*.045)}" height="${f(R*.13)}" rx="${f(R*.02)}" fill="#9dbde4" style="animation-delay:${k*.23}s"/>`).join('');
   const raio=`<path class="raio" d="M${f(R*.05)} ${f(-R*.05)}L${f(-R*.06)} ${f(R*.14)}L${f(R*.03)} ${f(R*.14)}L${f(-R*.05)} ${f(R*.32)}L${f(R*.14)} ${f(R*.08)}L${f(R*.05)} ${f(R*.08)}L${f(R*.12)} ${f(-R*.05)}Z" fill="#efc96e" stroke="#221c1e" stroke-width="2" stroke-linejoin="round"/>`;
-  const nuvem=`<g id="nuvem"><g class="flutua">${gotas}${raio}${cloud(-1.2*s,-R*.2,s,'#221c1e')}${cloud(-1.2*s+R*.03,-R*.215,s*.55,'#3a3033')}</g></g>`;
+  const nuvem=`<g id="nuvem"><g class="flutua">${gotas}${raio}${cloud(-1.2*s-R*.03,-R*.2,s*1.1,'#fffaf2')}${cloud(-1.2*s,-R*.2,s,'#221c1e')}${cloud(-1.2*s+R*.03,-R*.215,s*.55,'#3a3033')}</g></g>`;
   const svg=$('tab');
   svg.setAttribute('viewBox',`0 0 ${f(g.W)} ${f(g.H)}`);
-  svg.innerHTML=`<defs>${defs}</defs><g id="g-base">${o}</g><g id="g-apaga"></g><g id="g-sombra"></g><g id="g-realce"></g><g id="g-pecas"></g><g id="g-alvos"></g>${nuvem}`;
+  const pir = G.exp&&G.exp.pirata ? `<g id="pirata"><g class="flutua" style="animation-delay:-1.3s">${piratSVG(R*.62)}</g></g>` : '';
+  svg.innerHTML=`<defs>${defs}</defs><g id="g-base">${o}</g><g id="g-nevoa"></g><g id="g-apaga"></g><g id="g-sombra"></g><g id="g-realce"></g><g id="g-pecas"></g><g id="g-alvos"></g>${nuvem}${pir}`;
+  U.nevoaDe=null;
   const nv=$('nuvem'); nv.style.transition='none'; posNuvem(); nv.getBoundingClientRect(); nv.style.transition='';
   U.vistos=new Set(); U.sombraDe=null;
 }
@@ -82,7 +90,8 @@ function navioSVG(x,y,s,cor,traco,contorno=false){
   return `<path d="${hull}" fill="${cor}" ${st}/><path d="${vela}" fill="${contorno?cor:'#fffaf2'}" ${st}/><path d="${vela2}" fill="${contorno?cor:cor}" ${st}/>`;
 }
 function centroTile(id){ const t=G.tiles[id]; return B.P(...hx(t.q,t.r)); }
-function posNuvem(){ const [x,y]=centroTile(G.ladrao); $('nuvem').style.transform=`translate(${f(x)}px,${f(y)}px)`; }
+function posNuvem(){ const [x,y]=centroTile(G.ladrao); $('nuvem').style.transform=`translate(${f(x)}px,${f(y)}px)`;
+  const pr=$('pirata'); if(pr && G.pirata!==null){ const [q,r]=G.mapa.mar[G.pirata]; const [px,py]=B.P(...hx(q,r)); pr.style.transform=`translate(${f(px)}px,${f(py)}px)`; } }
 
 function renderTabuleiro(){
   if(!B) return;
@@ -115,7 +124,11 @@ function renderTabuleiro(){
   Object.entries(G.navios).forEach(([ek,j])=>{ const [x,y,ang]=meioMar(ek), c=corDe(j), e=G.E.get(ek), a=G.V.get(e.a), b=G.V.get(e.b); const A=P(a.x+(b.x-a.x)*.2,a.y+(b.y-a.y)*.2), Bp=P(b.x+(a.x-b.x)*.2,b.y+(a.y-b.y)*.2);
     const novo=!U.vistos.has('n'+ek); U.vistos.add('n'+ek);
     pe+=`<g class="${novo?'novo':''}"><path d="M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}" stroke="${c.cor}" stroke-width="4" stroke-dasharray="5 5" stroke-linecap="round" opacity=".9"/>${navioSVG(x,y,R*.5,c.cor,c.traco)}</g>`; });
+  if(G.cav){ Object.keys(G.cav.muralhas).forEach(vk=>{ const v=G.V.get(vk), [x,y]=P(v.x,v.y); pe=muralhaSVG(x,y,R)+pe; });
+    Object.entries(G.cav.knights).forEach(([vk,k])=>{ const v=G.V.get(vk), [x,y]=P(v.x,v.y), id='k'+vk+k.nivel; const novo=!U.vistos.has(id); U.vistos.add(id); pe+=`<g class="${novo?'novo':''}">${cavaleiroSVG(x,y,G.jogadores[k.j].cor,k.nivel,k.ativo,R*.23)}</g>`; }); }
   $('g-pecas').innerHTML=pe;
+  const nv=G.nevoa?[...G.nevoa].sort().join(','):'';
+  if(U.nevoaDe!==nv){ U.nevoaDe=nv; $('g-nevoa').innerHTML=(G.nevoa?[...G.nevoa]:[]).map(id=>{ const t=G.tiles[id], [x,y]=P(...hx(t.q,t.r)); return nevoaSVG(x,y,R); }).join(''); }
   // alvos clicáveis
   let al='';
   const m=U.modo;
@@ -126,7 +139,13 @@ function renderTabuleiro(){
     al+=`<g class="alvo-e" data-e="${ek}"><path d="${d}" stroke="transparent" stroke-width="${cel()?36:24}"/><path class="tr" d="${d}" stroke="#fffaf2" stroke-opacity=".75" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 13"/></g>`; });
   if(m==='navio'||m==='fund-estrada'||m==='estrada-gratis') lugaresNavio(G,HUMANO,m==='fund-estrada'?U.origem:null).forEach(ek=>{ const [x,y]=meioMar(ek);
     al+=`<g class="alvo-e" data-n="${ek}"><circle class="tr" cx="${f(x)}" cy="${f(y)}" r="${f(R*.26)}" fill="#0e2a4f" fill-opacity=".55" stroke="#fffaf2" stroke-opacity=".85" stroke-width="2.5" stroke-dasharray="4 4"/><g opacity=".7">${navioSVG(x,y+R*.03,R*.3,'#9dbde4','#9dbde4',true)}</g></g>`; });
-  if(m==='ladrao') G.tiles.forEach(t=>{ if(t.id===G.ladrao) return; const [x,y]=P(...hx(t.q,t.r)); al+=`<g class="alvo-t" data-t="${t.id}"><path d="${hexPath(x,y,R-6,R*.1)}" fill="#fffaf2" fill-opacity=".06" stroke="#fffaf2" stroke-width="3" stroke-dasharray="7 6"/></g>`; });
+  const alvoV=(vk,cor='#fffaf2')=>{ const v=G.V.get(vk),[x,y]=P(v.x,v.y); return `<g class="alvo-v" data-v="${vk}"><circle cx="${f(x)}" cy="${f(y)}" r="${cel()?30:22}" fill="transparent"/><circle class="anel" cx="${f(x)}" cy="${f(y)}" r="16" fill="none" stroke="${cor}" stroke-width="3.5" stroke-dasharray="5 4"/></g>`; };
+  const FV={cavaleiro:podeCavaleiro,promover:podePromover,ativar:podeAtivar,muralha:podeMuralha,expulsar:podeExpulsar};
+  if(FV[m]) lugaresDe(G,HUMANO,FV[m]).forEach(vk=>al+=alvoV(vk));
+  if(m==='mover-de') Object.keys(G.navios).filter(ek=>podeMoverNavio(G,HUMANO,ek)).forEach(ek=>{ const [x,y]=meioMar(ek); al+=`<g class="alvo-e" data-n="${ek}"><circle cx="${f(x)}" cy="${f(y)}" r="${f(R*.34)}" fill="#fffaf2" fill-opacity=".15" stroke="#fffaf2" stroke-width="3" stroke-dasharray="5 4"/></g>`; });
+  if(m==='mover-para') destinosNavio(G,HUMANO,U.navioOrigem).forEach(ek=>{ const [x,y]=meioMar(ek); al+=`<g class="alvo-e" data-n="${ek}"><circle class="tr" cx="${f(x)}" cy="${f(y)}" r="${f(R*.26)}" fill="#0e2a4f" fill-opacity=".55" stroke="#fffaf2" stroke-width="2.5" stroke-dasharray="4 4"/></g>`; });
+  if(m==='ladrao' && G.exp.pirata && G.pirata!==null) G.mapa.mar.forEach(([q,r],i)=>{ if(i===G.pirata) return; const [x,y]=P(...hx(q,r)); al+=`<g class="alvo-t" data-m="${i}"><circle cx="${f(x)}" cy="${f(y)}" r="${f(R*.3)}" fill="#221c1e" fill-opacity=".25" stroke="#d23a2a" stroke-width="2.5" stroke-dasharray="5 5"/></g>`; });
+  if(m==='ladrao' && nuvemLiberada(G)) G.tiles.forEach(t=>{ if(!podeNuvemEm(G,HUMANO,t.id)) return; const [x,y]=P(...hx(t.q,t.r)); al+=`<g class="alvo-t" data-t="${t.id}"><path d="${hexPath(x,y,R-6,R*.1)}" fill="#fffaf2" fill-opacity=".06" stroke="#fffaf2" stroke-width="3" stroke-dasharray="7 6"/></g>`; });
   $('g-alvos').innerHTML=al;
 }
 
@@ -142,16 +161,17 @@ function orientar(cubo,v,giros){
   const [bx,by]=BASE_ROT[v], rz=(Math.random()*30-15);
   cubo.style.transform=`rotateZ(${f(rz)}deg) rotateX(${bx+360*giros[0]}deg) rotateY(${by+360*giros[1]}deg)`;
 }
-async function animarDados(d1,d2){
+async function animarDados(d1,d2,ev=null){
   const palco=$('palco');
   palco.classList.remove('sai');
-  palco.innerHTML=`<div class="par"><div class="lanca a">${dado3dHTML(cel()?60:84)}</div><div class="lanca b">${dado3dHTML(cel()?60:84)}</div><div class="res" id="res-dados">${d1+d2}</div></div>`;
+  const dEv = ev ? `<div class="dado-ev ${ev}" id="dado-ev" title="Dado de evento">${ev==='navio'?`<svg viewBox="-20 -20 40 40" width="38" height="38">${piratSVG(26).replace(/#d23a2a/g,'#7a1f35')}</svg>`:'<span>·</span>'}</div>` : '';
+  palco.innerHTML=`<div class="par">${G.exp.eventos?'<div class="etq-carta">carta de evento</div>':''}<div class="lanca a">${dado3dHTML(cel()?60:84)}</div><div class="lanca b">${dado3dHTML(cel()?60:84)}</div><div class="res" id="res-dados">${d1+d2}</div>${dEv}</div>`;
   const cubos=palco.querySelectorAll('.cubo');
   cubos.forEach(c=>{ c.style.transform=`rotateZ(${Math.random()*360}deg) rotateX(${Math.random()*360}deg) rotateY(${Math.random()*360}deg)`; });
   palco.getBoundingClientRect();
   cubos.forEach((c,i)=>{ c.classList.add('voa'); orientar(c,[d1,d2][i],[2+(Math.random()*2|0), 2+(Math.random()*2|0)]); });
   await sleep(1300);
-  $('res-dados').classList.add('v');
+  $('res-dados').classList.add('v'); const de=$('dado-ev'); if(de) de.classList.add('v');
   await sleep(U.ritmo>500?850:550);
   palco.classList.add('sai');
   await sleep(430);
@@ -191,7 +211,7 @@ function renderLateral(){
   // registro
   if(cel()) return;
   const lg=$('log'), noFim=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-30;
-  lg.innerHTML = G.log.slice(-80).map(e=>{ const c=e.j!==null?corDe(e.j).cor:'#7d7174'; const nome=e.j!==null?G.jogadores[e.j].nome:''; const t=nome&&e.txt.startsWith(nome)?`<b>${nome}</b>${e.txt.slice(nome.length)}`:e.txt; return `<div><span class="c" style="background:${c}"></span>${t}</div>`; }).join('');
+  let ultT=null; lg.innerHTML = G.log.slice(-80).map(e=>{ const c=e.j!==null?corDe(e.j).cor:'#7d7174'; const nome=e.j!==null?G.jogadores[e.j].nome:''; const t=nome&&e.txt.startsWith(nome)?`<b>${nome}</b>${e.txt.slice(nome.length)}`:e.txt; let cab=''; if(e.turno!==undefined && e.turno!==ultT && e.turno>0){ ultT=e.turno; cab=`<div class="log-cab">Turno ${e.turno}</div>`; } return `${cab}<div class="${e.tipo==='grande'?'lg-g':''}"><span class="c" style="background:${c}"></span>${t}</div>`; }).join('');
   if(noFim) lg.scrollTop=lg.scrollHeight;
 }
 function detJogador(j){
@@ -231,13 +251,17 @@ function renderBase(){
     return `<button class="cb ${U.modo===t?'sel':''}" data-acao="construir" data-t="${t}" ${ok||U.modo===t?'':'disabled'}>${t==='navio'?`<svg width="34" height="34" viewBox="0 0 34 34">${navioSVG(17,19,30,PLAYERS[P.cor].cor,PLAYERS[P.cor].traco)}</svg>`.replace(/width="34" height="34"/,cel()?'width="22" height="22"':'width="34" height="34"'):pecaIcone(t,P.cor,cel()?22:34)}<b>${n}</b><span class="custo">${RECURSOS.flatMap(r=>Array(CUSTO[t][r]||0).fill(r)).map(r=>iconeV2(r,13)).join('')}</span><small>${rest}</small></button>`; }).join('');
   const d=G.dados||G.ultimosDados;
   const ds=cel()?26:34;
-  const bandeja=`<div class="peca bandeja">${d?dadoChato(d[0],ds)+dadoChato(d[1],ds)+`<span class="soma">${d[0]+d[1]}</span>`:dadoChato(1,ds)+dadoChato(1,ds)+'<span class="soma">–</span>'}</div>`;
+  const evMini = G.exp.cavaleiros && G.dadoEvento ? `<span class="ev-mini ${G.dadoEvento}" title="Dado de evento">${G.dadoEvento==='navio'?'⛵':'·'}</span>` : '';
+  const bandeja=`<div class="peca bandeja">${d?dadoChato(d[0],ds)+dadoChato(d[1],ds)+`<span class="soma">${d[0]+d[1]}</span>`:dadoChato(1,ds)+dadoChato(1,ds)+'<span class="soma">–</span>'}${evMini}</div>`;
   let bts='';
+  const lim=limiteMao(G,HUMANO), alerta = total(m)>lim ? `<div class="alerta-mao" title="Se sair 7, você perde metade">${cel()?`${total(m)} cartas: cuidado`:`${total(m)} cartas · cuidado com o 7`}</div>` : '';
+  const desf = U.desfazer && U.desfazer.turno===G.turno && podeAgir() ? `<button class="bt peq desfazer" data-acao="desfazer">↶ Desfazer</button>` : '';
   if(minhaVez() && !G.rolou) bts=`<button class="bt sol grande" data-acao="rolar" ${U.ocupado||U.modo?'disabled':''}>Rolar dados</button>`;
   else bts=`<div style="display:flex;gap:6px"><button class="bt" style="flex:1;padding:9px 8px" data-acao="comercio" ${podeAgir()?'':'disabled'}>Comércio</button><button class="bt vinho" style="flex:1;padding:9px 8px" data-acao="passar" ${podeAgir()?'':'disabled'}>Passar</button></div>`;
   $('base').innerHTML = cel()
-    ? `<div class="linha-mao"><div class="mao">${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}</div><div class="construir">${cons}</div><div class="acoes">${bandeja}${bts}</div>`
-    : `<div class="mao">${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}<div class="sp"></div><div class="construir">${cons}</div><div class="acoes">${bandeja}${bts}</div>`;
+    ? `<div class="linha-mao">${alerta}<div class="mao">${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}</div><div class="construir">${cons}</div><div class="acoes">${bandeja}${bts}</div>`
+    : `<div class="mao">${alerta}${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}<div class="sp"></div><div class="construir">${desf}${cons}</div><div class="acoes">${bandeja}${bts}</div>`;
+  renderExtras(desf);
 }
 function devIcone(t){
   const s=30;
@@ -256,7 +280,11 @@ function renderAviso(){
   else if(j!==HUMANO){ txt=`${G.jogadores[j].nome} está jogando…`; pulsa=true; }
   else if(U.modo==='fund-aldeia') txt='Escolha onde fundar sua aldeia';
   else if(U.modo==='fund-estrada') txt=G.usaNavios&&lugaresNavio(G,HUMANO,U.origem).length?'Agora uma estrada ou um navio saindo dela':'Agora uma estrada saindo dela';
-  else if(U.modo==='ladrao') txt='Escolha para onde vai a nuvem de chuva';
+  else if(U.modo==='ladrao') txt=G.exp.pirata?'Mova a nuvem (terra) ou o pirata (mar)':'Escolha para onde vai a nuvem de chuva';
+  else if(U.modo==='expulsar'){ txt='Escolha o cavaleiro ativo que vai espantar a nuvem'; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
+  else if(U.modo==='mover-de'){ txt='Escolha o navio (com a ponta solta) que vai se mover'; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
+  else if(U.modo==='mover-para'){ txt='Escolha para onde o navio vai'; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
+  else if(['cavaleiro','promover','ativar','muralha'].includes(U.modo)){ txt={cavaleiro:'Escolha uma esquina da sua rede para o cavaleiro',promover:'Escolha o cavaleiro para promover',ativar:'Escolha o cavaleiro para ativar (1 trigo)',muralha:'Escolha a cidade que ganha muralha'}[U.modo]; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
   else if(U.modo==='estrada-gratis'){ txt=`${G.usaNavios?'Estrada ou navio':'Estrada'} grátis · faltam ${U.gratis}`; bt=`<button class="bt peq" data-acao="pular-gratis">Pular</button>`; }
   else if(U.modo){ txt=`Escolha onde construir: ${U.modo==='aldeia'?'aldeia':U.modo==='cidade'?'cidade (sobre uma aldeia sua)':U.modo==='navio'?'navio (no mar, saindo de uma aldeia ou de outro navio)':'estrada'}`; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
   else if(G.fase==='fundacao') txt='Sua vez de fundar';
@@ -277,16 +305,121 @@ function render(){
     else if(r.j===HUMANO) toast(`Você roubou 1 ${RES[r.r].nome} de ${G.jogadores[r.v].nome}`, 'ok');
     chip(r.j,`+1 ${icoCartas}`); chip(r.v,`−1 ${icoCartas}`,'perdeu'); renderLateral(); }
   if(G.vencedor!==null && U.fimTurno){ const f=U.fimTurno; U.fimTurno=null; f(); }
+  anunciosNovos(); faixaDeVez(); renderBarbaros();
   salvar();
 }
 function toast(txt,tipo=''){ const d=document.createElement('div'); d.className='toast peca'; if(tipo==='nao') d.style.background='#f8dcd3'; if(tipo==='ok') d.style.background='#d7eddf'; d.textContent=txt; document.body.appendChild(d); setTimeout(()=>d.remove(),2900); }
 
 function mostrarProducao(s,ganhos){
   if(s) U.realce={s,t0:Date.now()};
+  try{ voarCartas(s,ganhos); }catch(e){}
   ganhos.forEach((g,j)=>{ const t=total(g); if(!t) return; chip(j, '+'+RECURSOS.flatMap(r=>Array(g[r]).fill(r)).map(r=>iconeV2(r,14)).join('')); });
   const meu=ganhos[HUMANO]; if(meu && total(meu)){ U.pula=new Set(RECURSOS.filter(r=>meu[r])); setTimeout(()=>{ U.pula=null; },1300); }
   render();
   setTimeout(()=>{ if(G) renderTabuleiro(); }, 2500);
+}
+
+
+/* =========================================================
+   EXPANSÕES NA TELA
+   ========================================================= */
+function podeExtra(t){
+  if(!podeAgir()) return false;
+  const m=G.jogadores[HUMANO].mao;
+  if(t==='expulsar') return lugaresDe(G,HUMANO,podeExpulsar).length>0;
+  if(t==='mover') return Object.keys(G.navios).some(ek=>podeMoverNavio(G,HUMANO,ek));
+  if(t==='peixes') return G.peixes[HUMANO]>=2;
+  const f={cavaleiro:podeCavaleiro,promover:podePromover,ativar:podeAtivar,muralha:podeMuralha}[t];
+  return temRec(m,CUSTO[t]) && lugaresDe(G,HUMANO,f).length>0;
+}
+function renderExtras(desf){
+  const el=$('extras'); if(!el) return;
+  const bts=[];
+  const custo=t=>RECURSOS.flatMap(r=>Array(CUSTO[t][r]||0).fill(r)).map(r=>iconeV2(r,12)).join('');
+  if(G.exp.cavaleiros){
+    [['cavaleiro','Cavaleiro'],['promover','Promover'],['ativar','Ativar'],['muralha','Muralha']].forEach(([t,n])=>bts.push(`<button class="bx ${U.modo===t?'sel':''}" data-acao="extra" data-t="${t}" ${podeExtra(t)||U.modo===t?'':'disabled'}>${n}<span class="custo">${custo(t)}</span></button>`));
+    bts.push(`<button class="bx" data-acao="extra" data-t="expulsar" ${podeExtra('expulsar')?'':'disabled'} title="Um cavaleiro ativo ao lado da nuvem a espanta">Espantar nuvem</button>`);
+  }
+  if(G.usaNavios && Object.values(G.navios).includes(HUMANO)) bts.push(`<button class="bx ${U.modo==='mover-de'||U.modo==='mover-para'?'sel':''}" data-acao="extra" data-t="mover" ${podeExtra('mover')||U.modo==='mover-de'?'':'disabled'} title="Uma vez por turno">Mover navio</button>`);
+  if(G.exp.pescadores) bts.push(`<button class="bx peixe" data-acao="peixes" ${podeExtra('peixes')?'':'disabled'}><svg width="18" height="12" viewBox="-10 -6 20 12">${peixeSVG(0,0,8,'#3f74b8')}</svg>${G.peixes[HUMANO]} peixes</button>`);
+  if(cel() && desf) bts.unshift(desf);
+  el.innerHTML=bts.join('');
+  el.hidden=!bts.length;
+}
+function renderBarbaros(){
+  const el=$('barbaros'); if(!el) return;
+  if(!G || !G.exp.cavaleiros || G.fase!=='jogo'){ el.hidden=true; return; }
+  el.hidden=false;
+  const cid=G.jogadores.reduce((s,p)=>s+nCidades(G,p.id),0), def=G.jogadores.reduce((s,p)=>s+forcaAtiva(G,p.id),0);
+  let passos=''; for(let i=0;i<PASSOS_BARBAROS;i++) passos+=`<span class="${i<G.cav.barbaros?'f':''} ${i===PASSOS_BARBAROS-1?'ult':''}"></span>`;
+  el.innerHTML=`<div class="rot">Bárbaros</div><div class="trilha">${passos}</div><div class="placar-b"><span title="Força dos bárbaros = cidades na ilha">⚔ ${cid}</span><span title="Defesa = cavaleiros ativos">🛡 ${def}</span></div>`;
+}
+/* anúncios grandes: eventos, cartas jogadas pelos bots, ataques, descobertas */
+function anunciosNovos(){
+  const ult=G.log.length?G.log[G.log.length-1].t:-1;
+  if(U.logVisto===undefined || U.logVisto>ult){ U.logVisto=ult; return; }
+  G.log.filter(e=>e.t>U.logVisto).forEach(e=>{
+    const grande = e.tipo==='grande' || (e.j!==null && e.j!==HUMANO && / jogou /.test(e.txt));
+    if(grande) U.filaAnuncio=(U.filaAnuncio||[]).concat([e]);
+  });
+  U.logVisto=ult; mostrarAnuncio();
+}
+function mostrarAnuncio(){
+  if(U.anuncioAtivo || !U.filaAnuncio || !U.filaAnuncio.length) return;
+  const e=U.filaAnuncio.shift(), c=e.j!==null?corDe(e.j).cor:'#7a1f35';
+  const d=document.createElement('div'); d.className='anuncio peca'; d.style.borderTopColor=c;
+  d.innerHTML=e.txt; $('campo').appendChild(d); U.anuncioAtivo=true;
+  setTimeout(()=>{ d.classList.add('sai'); setTimeout(()=>{ d.remove(); U.anuncioAtivo=false; mostrarAnuncio(); },350); }, U.ritmo>500?1900:1300);
+}
+function faixaDeVez(){
+  if(G.fase!=='jogo' || G.vencedor!==null){ U.vezVista=G.vez; return; }
+  if(U.vezVista===G.vez) return; U.vezVista=G.vez;
+  const p=G.jogadores[G.vez], c=corDe(G.vez);
+  const d=document.createElement('div'); d.className='faixa'; d.style.background=c.cor; d.style.color=c.texto;
+  d.innerHTML=G.vez===HUMANO?'Sua vez':`Vez de ${p.nome}`; $('campo').appendChild(d); setTimeout(()=>d.remove(),1250);
+}
+/* cartas voando do terreno até quem produziu */
+function voarCartas(s,ganhos){
+  if(!s || !B) return;
+  const svg=$('tab'), ctm=svg.getScreenCTM(); if(!ctm) return;
+  G.tiles.forEach(t=>{ if(t.num!==s || t.id===G.ladrao || escondido(G,t.id)) return;
+    const [x,y]=B.P(...hx(t.q,t.r)); const pt=svg.createSVGPoint(); pt.x=x; pt.y=y; const sp=pt.matrixTransform(ctm);
+    G.V.forEach(v=>{ if(!v.tiles.includes(t.id)) return; const e=G.edif[v.key]; if(!e) return;
+      const alvo = e.j===HUMANO ? document.querySelector(`#base [data-r="${t.res}"]`) || $('base') : document.querySelector(`[data-j="${e.j}"]`);
+      if(!alvo) return; const r=alvo.getBoundingClientRect();
+      const n=(e.tipo==='cidade'?2:1);
+      for(let k=0;k<n;k++){ const c=document.createElement('div'); c.className='voa-carta'; c.innerHTML=t.res==='ouro'?`<svg width="22" height="22" viewBox="0 0 22 22">${circ(11,11,11,'#221c1e')}${circ(11,11,9.4,'#e9b92f')}${star(11,11,6,'#fffaf2')}</svg>`:iconeV2(t.res,22);
+        c.style.left=sp.x+'px'; c.style.top=sp.y+'px'; document.body.appendChild(c);
+        const dx=r.left+r.width/2-sp.x, dy=r.top+r.height/2-sp.y;
+        c.animate([{transform:'translate(-50%,-50%) scale(.6)',opacity:0},{transform:'translate(-50%,-50%) scale(1.15)',opacity:1,offset:.2},{transform:`translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.8)`,opacity:.9}],{duration:900+k*120,easing:'cubic-bezier(.4,.1,.3,1)',delay:k*90}).onfinish=()=>c.remove(); } }); });
+}
+/* desfazer a última construção do turno */
+const CAMPOS_DESF=['edif','estr','navios','banco','maiorEstrada','comprimentos','bonusIlha','mestrePorto','navioTurno','moveuNavio'];
+function guardarDesfazer(){
+  const s={turno:G.turno, nlog:G.log.length, mao:{...G.jogadores[HUMANO].mao}, pub:{...G.jogadores[HUMANO].pub}, ilhas:G.ilhasDe.map(x=>[...x]), nevoa:[...G.nevoa], cav:JSON.parse(JSON.stringify(G.cav))};
+  CAMPOS_DESF.forEach(k=>s[k]=JSON.parse(JSON.stringify(G[k]===undefined?null:G[k])));
+  U.desfazer=s;
+}
+function aposConstruir(){ if(U.desfazer && U.desfazer.nevoa.length!==G.nevoa.size) U.desfazer=null; }
+function desfazer(){
+  const s=U.desfazer; if(!s || s.turno!==G.turno) return;
+  CAMPOS_DESF.forEach(k=>G[k]=s[k]); G.jogadores[HUMANO].mao=s.mao; G.jogadores[HUMANO].pub=s.pub; G.ilhasDe=s.ilhas.map(a=>new Set(a)); G.cav=s.cav;
+  G.log.splice(s.nlog); U.logVisto=G.log.length?G.log[G.log.length-1].t:-1; U.desfazer=null; U.vistos=new Set(U.vistos); render(); toast('Desfeito');
+}
+/* escolha do ouro e uso de peixes */
+function abrirOuro(n,res){
+  U.janela='ouro'; U.esc=[]; U.ouroN=n; U.ouroRes=res; renderOuro();
+}
+function renderOuro(){
+  abrir(`<div class="modal" style="max-width:600px"><div class="cab"><h2>Rio de ouro</h2></div><p>Escolha ${U.ouroN===1?'1 recurso':U.ouroN+' recursos'} do banco.</p>
+    <div class="escolhas">${RECURSOS.map(r=>`<button class="escolha ${U.esc.includes(r)?'on':''}" data-acao="ouro-esc" data-r="${r}" ${G.banco[r]?'':'disabled'}>${iconeV2(r,40)}${RES[r].nome}<span class="rot">${U.esc.filter(x=>x===r).length||''}</span></button>`).join('')}</div>
+    <div class="botoes"><button class="bt" data-acao="ouro-limpar">Limpar</button><button class="bt vinho" data-acao="ouro-ok" ${U.esc.length===U.ouroN?'':'disabled'}>Pegar</button></div></div>`);
+}
+function abrirPeixes(){
+  if(!podeAgir()) return;
+  U.janela='peixes';
+  abrir(`<div class="modal" style="max-width:560px"><div class="cab"><h2>Peixes</h2><span class="chip">${G.peixes[HUMANO]} peixes</span><button class="bt ic x" data-acao="fechar">✕</button></div>
+    <div class="peixes-op">${PEIXE_OPCOES.map(o=>`<button class="escolha" data-acao="peixe-op" data-id="${o.id}" ${G.peixes[HUMANO]>=o.n?'':'disabled'}><b>${o.n} 🐟</b>${o.nome}<span class="rot">${o.desc}</span></button>`).join('')}</div></div>`);
 }
 
 /* =========================================================
@@ -340,7 +473,7 @@ function fecharTroca(k){
   let daH, daB;
   if(x.r.tipo==='aceita'){ daH=x.dar; daB=x.rec; } else { daH=x.r.rec; daB=x.r.dar; }
   if(!temRec(G.jogadores[HUMANO].mao,daH) || !temRec(G.jogadores[k].mao,daB)){ toast('Essa troca não é mais possível'); return; }
-  trocarJogadores(G,HUMANO,k,daH,daB);
+  trocarJogadores(G,HUMANO,k,daH,daB); U.desfazer=null;
   U.troca=null; fechar(); toast(`Troca feita com ${G.jogadores[k].nome}`,'ok');
   chip(HUMANO,'troca'); render();
 }
@@ -407,12 +540,12 @@ function abrirRegistro(){
    SALVAMENTO AUTOMÁTICO (no navegador deste aparelho)
    ========================================================= */
 const CHAVE='terroir:partida:v1';
-const CAMPOS=['edif','estr','navios','banco','baralho','ladrao','vez','turno','rodada','fase','rolou','devJogada','dados','ultimosDados','maiorEstrada','maiorExercito','log','estatDados','bonusIlha','ordem','comprimentos','ultimoRoubo','usaNavios'];
+const CAMPOS=['edif','estr','navios','banco','baralho','ladrao','vez','turno','rodada','fase','rolou','devJogada','dados','ultimosDados','maiorEstrada','maiorExercito','log','estatDados','bonusIlha','ordem','comprimentos','ultimoRoubo','usaNavios','exp','cav','peixes','mestrePorto','pirata','navioTurno','moveuNavio','evBaralho','dadoEvento'];
 function salvar(){
   if(!G||!IO||!IO.vivo||G.fase!=='jogo'||G.vencedor!==null||G.emProcesso||U.ocupado||U.janela||U.modo) return;
   const o={v:1,formato:G.mapa.formato,seed:G.mapa.seed,ritmo:U.ritmo,quando:Date.now()};
   CAMPOS.forEach(k=>o[k]=G[k]);
-  o.ilhasDe=G.ilhasDe.map(s=>[...s]);
+  o.ilhasDe=G.ilhasDe.map(s=>[...s]); o.nevoa=[...G.nevoa]; o.n=G.jogadores.length;
   o.jog=G.jogadores.map(p=>({mao:p.mao,dev:p.dev,cavaleiros:p.cavaleiros,pub:p.pub}));
   try{ localStorage.setItem(CHAVE, JSON.stringify(o)); }catch(e){}
 }
@@ -427,7 +560,8 @@ function miniMapa(mapa,Rr=13){
 }
 function abrirInicio(){
   U.janela='inicio';
-  const I=U.ini, mapa=gerarMapa(I.formato,I.seed), F=FORMATOS[I.formato];
+  const I=U.ini, grande=I.n>4; if(grande && !FORMATOS[I.formato].gerado && I.formato!=='grande') I.formato='grande'; if(!grande && I.formato==='grande') I.formato='classico';
+  const mapa=gerarMapa(I.formato,I.seed,{grande,ouro:I.exp.ouro,nevoa:I.exp.nevoa,pescadores:I.exp.pescadores}), F=FORMATOS[I.formato];
   const nav = I.navios===null ? mapa.navios : I.navios; mapa.navios=nav;
   const prev=desenharBase(mapa,40,'p');
   const sv=lerSalvo();
@@ -435,16 +569,19 @@ function abrirInicio(){
   abrir(`<div class="modal inicio"><div class="cab">${$('marca').innerHTML.replace('Terroir','')}<h2>Nova partida</h2></div>${cont}
     <div class="ini-grid"><div>
       <div class="rot" style="margin-bottom:8px">Formato da ilha</div>
-      <div class="formas">${Object.entries(FORMATOS).map(([k,Fm])=>`<button class="forma ${k===I.formato?'on':''}" data-acao="i-forma" data-f="${k}" title="${Fm.desc}">${miniMapa(gerarMapa(k,I.seed))}<b>${Fm.nome}</b></button>`).join('')}</div>
+      <div class="formas">${Object.entries(FORMATOS).filter(([k,Fm])=>grande?(Fm.gerado||k==='grande'):!Fm.soGrande).map(([k,Fm])=>`<button class="forma ${k===I.formato?'on':''}" data-acao="i-forma" data-f="${k}" title="${Fm.desc}">${miniMapa(gerarMapa(k,I.seed,{grande}))}<b>${Fm.nome}</b></button>`).join('')}</div>
       <div class="previa"><svg viewBox="0 0 ${f(prev.g.W)} ${f(prev.g.H)}"><defs>${prev.defs}</defs>${prev.o}</svg></div>
       <div class="cod"><span class="rot">Código</span><input id="i-cod" value="${codigoDe(I.seed)}" maxlength="9" spellcheck="false"><button class="bt peq" data-acao="i-usar">Usar código</button><button class="bt sol peq" data-acao="i-sortear">Sortear outra</button></div>
     </div><div>
       <div class="mapa-desc"><b>${F.nome}.</b> ${F.desc} ${mapa.tiles.length} terrenos, ${mapa.portos.length} portos${mapa.nIlhas>1?`, ${mapa.nIlhas} ilhas`:''}.</div>
       <div class="rot" style="margin:14px 0 8px">Navios</div>
       <div class="seg"><button class="${nav?'on':''}" data-acao="i-navios" data-v="1">Com navios</button><button class="${nav?'':'on'}" data-acao="i-navios" data-v="0">Sem navios</button></div>
-      <p style="margin-top:8px;font-size:13px">Navio custa 1 madeira e 1 lã, vai pelo mar e sai de uma aldeia sua no litoral ou de outro navio seu. Conta na maior estrada.${mapa.nIlhas>1?' A primeira aldeia em cada ilha nova vale +1 ponto.':''}</p>
-      <div class="rot" style="margin:14px 0 8px">Na mesa com você</div>
-      <div class="bots-ini">${PESSOAS.slice(1).map(p=>`<div class="bot-ini">${avatarV2(p.cor,40,p.av)}<div><b>${p.nome}</b><small>${PERFIS[p.perfil].estilo}</small></div></div>`).join('')}</div>
+      <p style="margin-top:8px;font-size:13px">Navio: 1 madeira + 1 lã, vai pelo mar e conta na maior estrada.${mapa.nIlhas>1?' Primeira aldeia em cada ilha nova: +1 ponto.':''}</p>
+      <div class="rot" style="margin:14px 0 8px">Jogadores</div>
+      <div class="seg">${[4,5,6].map(n=>`<button class="${I.n===n?'on':''}" data-acao="i-n" data-v="${n}">${n}</button>`).join('')}</div>
+      <div class="bots-mini">${PESSOAS.slice(1,I.n).map(p=>`<span title="${PERFIS[p.perfil].estilo}">${avatarV2(p.cor,26,p.av)}${p.nome}</span>`).join('')}</div>
+      <div class="rot" style="margin:14px 0 8px">Expansões <span style="text-transform:none;letter-spacing:0;font-weight:600">· liga só o que quiser</span></div>
+      <div class="exps">${Object.entries(EXP_INFO).map(([k,x])=>{ const bloq=x.navios&&!nav; const on=!!I.exp[k]&&!bloq; return `<button class="exp ${on?'on':''}" data-acao="i-exp" data-k="${k}" ${bloq?'disabled title="Precisa de navios"':''}><span class="tg ${on?'on':''}"></span><span><b>${x.nome}</b><small>${x.grupo} · ${x.desc}</small></span></button>`; }).join('')}</div>
       <div class="rot" style="margin:14px 0 8px">Ritmo dos bots</div>
       <div class="seg"><button class="${I.ritmo===1000?'on':''}" data-acao="i-ritmo" data-v="1000">Calmo</button><button class="${I.ritmo===700?'on':''}" data-acao="i-ritmo" data-v="700">Normal</button><button class="${I.ritmo===330?'on':''}" data-acao="i-ritmo" data-v="330">Rápido</button></div>
       <div style="margin-top:20px"><button class="bt vinho grande" data-acao="i-jogar" style="width:100%">Jogar</button></div>
@@ -452,10 +589,12 @@ function abrirInicio(){
 }
 function abrirMenu(){
   U.janela='menu';
-  abrir(`<div class="modal" style="max-width:520px"><div class="cab"><h2>Menu</h2><button class="bt ic x" data-acao="fechar">✕</button></div>
-    <p><b>Como jogar.</b> Na fundação, cada um põe 2 aldeias com uma estrada. Depois, na sua vez: role os dados, troque e construa. Os terrenos com o número sorteado produzem para quem está em volta. No 7, quem tem mais de 7 cartas descarta metade e quem rolou move a nuvem de chuva, que para a produção do terreno, e rouba 1 carta.</p>
-    <p><b>Navios.</b> Nos mapas com mar, o navio (1 madeira + 1 lã) leva a outras ilhas. Ele sai de uma aldeia sua no litoral ou de outro navio. Estrada e navio só se ligam passando por uma aldeia. A primeira aldeia em cada ilha nova vale +1 ponto.</p>
-    <p>Clique nas suas cartas para abrir o comércio. Clique num jogador à direita para ver em que números ele produz. <b>Esc</b> cancela uma construção.</p>
+  const ativas=Object.entries(EXP_INFO).filter(([k])=>G&&G.exp[k]);
+  abrir(`<div class="modal" style="max-width:560px"><div class="cab"><h2>Menu</h2><button class="bt ic x" data-acao="fechar">✕</button></div>
+    <div class="rot" style="margin-bottom:8px">Ritmo dos bots</div>
+    <div class="seg" style="margin-bottom:14px"><button class="${U.ritmo===1000?'on':''}" data-acao="ritmo" data-v="1000">Calmo</button><button class="${U.ritmo===700?'on':''}" data-acao="ritmo" data-v="700">Normal</button><button class="${U.ritmo===330?'on':''}" data-acao="ritmo" data-v="330">Rápido</button></div>
+    <p><b>Como jogar.</b> Fundação: 2 aldeias com uma estrada cada. Na sua vez: role os dados, troque e construa. No 7, quem tem mais de 7 cartas descarta metade e quem rolou move a nuvem de chuva, que para a produção do terreno, e rouba 1 carta. Toque nas suas cartas para abrir o comércio.${G&&G.usaNavios?' <b>Navios</b> (1 madeira + 1 lã) vão pelo mar; a primeira aldeia em cada ilha nova vale +1 ponto.':''}</p>
+    ${ativas.length?`<div class="rot" style="margin:12px 0 6px">Expansões nesta partida</div>${ativas.map(([k,x])=>`<p style="margin-bottom:8px"><b>${x.nome}.</b> ${x.desc}${k==='cavaleiros'?' Cavaleiro: 1 lã + 1 pedra; ativar: 1 trigo; muralha (2 argila) aumenta o limite de cartas em 2. A nuvem só se move depois do primeiro ataque.':''}${k==='pescadores'?' Peixes: 2 tira a nuvem, 3 rouba, 4 recurso, 5 estrada, 7 carta.':''}</p>`).join('')}`:''}
     <div class="botoes"><button class="bt" data-acao="fechar">Continuar</button><button class="bt vinho" data-acao="novo-jogo">Nova partida</button></div></div>`);
 }
 function abrirFim(){
@@ -483,23 +622,25 @@ function criarIO(){
     humanoDescarte(j,n){ return new Promise(res=>abrirDescarte(n,res)); },
     humanoLadrao(){ return new Promise(res=>{ U.modo='ladrao'; U.resolve=res; render(); }); },
     humanoOferta(k,de,dar,rec){ return new Promise(res=>abrirOferta(de,dar,rec,res)); },
+    humanoOuro(j,n){ return new Promise(res=>abrirOuro(n,res)); },
   };
   return io;
 }
 function limparUI(){
   if(IO) IO.vivo=false;
-  U.modo=null; U.resolve=null; U.fimTurno=null; U.ocupado=false; U.troca=null; U.chips=[]; U.realce=null; U.ultimoRoubo=-1;
+  U.modo=null; U.resolve=null; U.fimTurno=null; U.ocupado=false; U.troca=null; U.chips=[]; U.realce=null; U.ultimoRoubo=-1; U.desfazer=null; U.logVisto=undefined; U.vezVista=undefined; U.filaAnuncio=[];
   zoomReset(); fechar();
 }
 function rodarPartida(retomando){
   const io=IO;
   executarPartida(G,io,retomando).then(()=>{ if(io.vivo){ apagarSalvo(); render(); setTimeout(()=>{ if(io.vivo) abrirFim(); },900); } });
 }
-function iniciar(formato,seed,navios=null){
+function iniciar(formato,seed,navios=null,expOpc=null,n=null){
   limparUI(); apagarSalvo();
-  G=novaPartida({formato,seed,jogadores:PESSOAS,navios});
+  n=n||U.ini.n||4; const ex=expOpc||U.ini.exp||{};
+  G=novaPartida({formato,seed,jogadores:PESSOAS.slice(0,n),navios,exp:ex});
   G.mapa.navios=G.usaNavios;
-  G.ordem=embaralharReal([0,1,2,3]);
+  G.ordem=embaralharReal([...Array(n).keys()]);
   U.ritmo=U.ini.ritmo;
   montarTabuleiro();
   IO=criarIO();
@@ -509,9 +650,9 @@ function iniciar(formato,seed,navios=null){
 }
 function retomar(s){
   limparUI();
-  G=novaPartida({formato:s.formato,seed:s.seed,jogadores:PESSOAS,navios:s.usaNavios});
+  G=novaPartida({formato:s.formato,seed:s.seed,jogadores:PESSOAS.slice(0,s.n||4),navios:s.usaNavios,exp:s.exp||{}});
   CAMPOS.forEach(k=>{ if(s[k]!==undefined) G[k]=s[k]; });
-  G.ilhasDe=s.ilhasDe.map(a=>new Set(a));
+  G.ilhasDe=s.ilhasDe.map(a=>new Set(a)); G.nevoa=new Set(s.nevoa||[]);
   s.jog.forEach((x,i)=>Object.assign(G.jogadores[i],x));
   G.mapa.navios=G.usaNavios; G.emProcesso=false;
   U.ritmo=s.ritmo||700;
@@ -556,14 +697,24 @@ $('tab').addEventListener('click', async ev=>{
     construir(G,HUMANO,'navio',nv.dataset.n,{fundacao:true}); log(G,'Você fundou uma aldeia',HUMANO);
     U.modo=null; const r=U.resolve; U.resolve=null; render(); r&&r(); return;
   }
-  if(nv && m==='navio'){ construir(G,HUMANO,'navio',nv.dataset.n); U.modo=null; render(); return; }
+  if(nv && m==='navio'){ guardarDesfazer(); construir(G,HUMANO,'navio',nv.dataset.n); aposConstruir(); U.modo=null; render(); return; }
   if(nv && m==='estrada-gratis'){ construir(G,HUMANO,'navio',nv.dataset.n,{gratis:true}); U.gratis--; if(U.gratis<=0||!(lugaresEstrada(G,HUMANO).length+lugaresNavio(G,HUMANO).length)){ U.modo=null; U.gratis=0; } render(); return; }
   if(e && m==='fund-estrada'){
     construir(G,HUMANO,'estrada',e.dataset.e,{fundacao:true}); log(G,'Você fundou uma aldeia',HUMANO);
     U.modo=null; const r=U.resolve; U.resolve=null; render(); r&&r(); return;
   }
-  if(v && (m==='aldeia'||m==='cidade')){ construir(G,HUMANO,m,v.dataset.v); U.modo=null; render(); return; }
-  if(e && m==='estrada'){ construir(G,HUMANO,'estrada',e.dataset.e); U.modo=null; render(); return; }
+  if(v && (m==='aldeia'||m==='cidade'||['cavaleiro','promover','ativar','muralha'].includes(m))){ guardarDesfazer(); construir(G,HUMANO,m,v.dataset.v); aposConstruir(); U.modo=null; render(); return; }
+  if(e && m==='estrada'){ guardarDesfazer(); construir(G,HUMANO,'estrada',e.dataset.e); aposConstruir(); U.modo=null; render(); return; }
+  if(v && m==='expulsar'){ G.cav.knights[v.dataset.v].ativo=false; log(G,'Você mandou um cavaleiro espantar a nuvem',HUMANO); U.modo=null; U.desfazer=null; U.ocupado=true; render(); await moverNuvem(G,HUMANO,IO); U.ocupado=false; render(); return; }
+  if(nv && m==='mover-de'){ U.navioOrigem=nv.dataset.n; U.modo='mover-para'; render(); return; }
+  if(nv && m==='mover-para'){ moverNavio(G,HUMANO,U.navioOrigem,nv.dataset.n); U.modo=null; U.desfazer=null; render(); return; }
+  const pm=ev.target.closest('[data-m]');
+  if(pm && m==='ladrao'){
+    const mi=+pm.dataset.m; U.modo=null; moverPirata(G,HUMANO,mi); render(); await sleep(700);
+    const vs=vitimasPirata(G,HUMANO,mi); const fim=()=>{ const r=U.resolve; U.resolve=null; render(); r&&r(); };
+    if(!vs.length) fim(); else if(vs.length===1){ roubar(G,HUMANO,vs[0]); fim(); } else abrirVitima(vs,k=>{ roubar(G,HUMANO,k); fim(); });
+    return;
+  }
   if(e && m==='estrada-gratis'){ construir(G,HUMANO,'estrada',e.dataset.e,{gratis:true}); U.gratis--; if(U.gratis<=0||!(lugaresEstrada(G,HUMANO).length+lugaresNavio(G,HUMANO).length)){ U.modo=null; U.gratis=0; } render(); return; }
   if(t && m==='ladrao'){
     const id=+t.dataset.t; U.modo=null; moverLadrao(G,HUMANO,id); render();
@@ -583,23 +734,23 @@ document.addEventListener('click', async ev=>{
     case 'menu': if(G) abrirMenu(); else abrirInicio(); break;
     case 'fechar': if(U.janela==='comercio') U.troca=null; fechar(); break;
     case 'novo-jogo': abrirInicio(); break;
-    case 'revanche': iniciar(G.mapa.formato,G.mapa.seed,G.usaNavios); break;
+    case 'revanche': iniciar(G.mapa.formato,G.mapa.seed,G.usaNavios,G.exp,G.jogadores.length); break;
     case 'expandir': { const j=+d.j; if(cel()){ abrirJogador(j); break; } U.abertos.has(j)?U.abertos.delete(j):U.abertos.add(j); renderLateral(); break; }
     case 'registro': if(G) abrirRegistro(); break;
     case 'continuar': { const s=lerSalvo(); if(s) retomar(s); break; }
     case 'zoom-reset': zoomReset(); break;
     case 'rolar':
       if(!minhaVez()||G.rolou||U.ocupado) return;
-      U.ocupado=true; render(); await rolarDados(G,HUMANO,IO); U.ocupado=false; render(); break;
+      U.desfazer=null; U.ocupado=true; render(); await rolarDados(G,HUMANO,IO); U.ocupado=false; render(); break;
     case 'passar':
-      if(!podeAgir()) return; { const f=U.fimTurno; U.fimTurno=null; f&&f(); } break;
+      if(!podeAgir()) return; U.desfazer=null; { const f=U.fimTurno; U.fimTurno=null; f&&f(); } break;
     case 'construir': {
       const t=d.t;
       if(U.modo===t){ U.modo=null; render(); return; }
       if(!podeConstruir(t)) return;
-      if(t==='carta'){ const c=comprarCarta(G,HUMANO); toast(`Você comprou: ${DEV_INFO[c].nome}`,'ok'); render(); return; }
+      if(t==='carta'){ U.desfazer=null; const c=comprarCarta(G,HUMANO); toast(`Você comprou: ${DEV_INFO[c].nome}`,'ok'); render(); return; }
       U.modo=t; render(); break; }
-    case 'cancelar': if(['aldeia','cidade','estrada','navio'].includes(U.modo)){ U.modo=null; render(); } break;
+    case 'cancelar': if(['aldeia','cidade','estrada','navio','cavaleiro','promover','ativar','muralha','expulsar','mover-de','mover-para'].includes(U.modo)){ U.modo=null; render(); } break;
     case 'pular-gratis': U.modo=null; U.gratis=0; render(); break;
     case 'jogar-dev': {
       const t=d.t; if(!podeJogarDev(G,HUMANO,t)||U.ocupado||U.modo) return;
@@ -618,7 +769,7 @@ document.addEventListener('click', async ev=>{
     case 't-mais': { const T=U.troca, o=d.l==='dar'?'rec':'dar'; T[d.l][d.r]++; T[o][d.r]=0; T.resps=null; renderComercio(); break; }
     case 't-menos': { const T=U.troca; T[d.l][d.r]=Math.max(0,T[d.l][d.r]-1); T.resps=null; renderComercio(); break; }
     case 't-limpar': U.troca={dar:vazio(),rec:vazio(),resps:null}; renderComercio(); break;
-    case 't-banco': { const T=U.troca; if(!validaTrocaBanco(G,HUMANO,T.dar,T.rec)) return; trocarBanco(G,HUMANO,T.dar,T.rec); U.troca=null; fechar(); toast('Troca feita com o banco','ok'); render(); break; }
+    case 't-banco': { const T=U.troca; if(!validaTrocaBanco(G,HUMANO,T.dar,T.rec)) return; trocarBanco(G,HUMANO,T.dar,T.rec); U.desfazer=null; U.troca=null; fechar(); toast('Troca feita com o banco','ok'); render(); break; }
     case 't-propor': proporTroca(); break;
     case 't-fechar': fecharTroca(+d.k); break;
     case 'd-mais': U.desc.sel[d.r]++; renderDescarte(); break;
@@ -631,18 +782,34 @@ document.addEventListener('click', async ev=>{
     case 'i-sortear': U.ini.seed=aleatorio(1679616); abrirInicio(); break;
     case 'i-usar': { const s=seedDe($('i-cod').value); if(s!==null){ U.ini.seed=s; abrirInicio(); } else toast('Código inválido'); break; }
     case 'i-ritmo': U.ini.ritmo=+d.v; abrirInicio(); break;
-    case 'i-jogar': iniciar(U.ini.formato,U.ini.seed,U.ini.navios); break;
+    case 'i-jogar': iniciar(U.ini.formato,U.ini.seed,U.ini.navios,U.ini.exp,U.ini.n); break;
+    case 'i-n': U.ini.n=+d.v; abrirInicio(); break;
+    case 'i-exp': U.ini.exp={...U.ini.exp,[d.k]:!U.ini.exp[d.k]}; abrirInicio(); break;
+    case 'ritmo': U.ritmo=+d.v; if(IO) IO.ritmo=U.ritmo; abrirMenu(); break;
+    case 'desfazer': desfazer(); break;
+    case 'extra': { const t=d.t; if(U.modo===t||(t==='mover'&&(U.modo==='mover-de'||U.modo==='mover-para'))){ U.modo=null; render(); break; } if(!podeExtra(t)) break; U.modo= t==='mover'?'mover-de':t; render(); break; }
+    case 'peixes': abrirPeixes(); break;
+    case 'peixe-op': { const id=d.id; fechar(); gastarPeixes(G,HUMANO,id); U.desfazer=null;
+      if(id==='nuvem'){ const de=G.tiles.find(t=>t.res==='deserto'); if(de) G.ladrao=de.id; render(); }
+      else if(id==='roubar'){ const vs=G.jogadores.filter(p=>p.id!==HUMANO&&total(p.mao)>0).map(p=>p.id); if(vs.length) abrirVitima(vs,k=>{ roubar(G,HUMANO,k); render(); }); else render(); }
+      else if(id==='recurso'){ abrirOuro(1,rs=>{ rs.forEach(r=>receber(G,HUMANO,r)); render(); }); }
+      else if(id==='estrada'){ U.gratis=1; U.modo=(lugaresEstrada(G,HUMANO).length+lugaresNavio(G,HUMANO).length)?'estrada-gratis':null; render(); }
+      else if(id==='carta'){ if(G.baralho.length){ const t=G.baralho.pop(); G.jogadores[HUMANO].dev.push({tipo:t,turno:G.turno}); toast(`Você pegou: ${DEV_INFO[t].nome}`,'ok'); checarVitoria(G); } render(); }
+      break; }
+    case 'ouro-esc': if(U.esc.length<U.ouroN){ U.esc.push(d.r); renderOuro(); } break;
+    case 'ouro-limpar': U.esc=[]; renderOuro(); break;
+    case 'ouro-ok': { const r=U.ouroRes, es=U.esc.slice(); fechar(); r(es); break; }
     case 'i-navios': U.ini.navios = d.v==='1'; abrirInicio(); break;
   }
 });
 document.addEventListener('keydown', ev=>{
-  if(ev.key==='Escape'){ if(['aldeia','cidade','estrada','navio'].includes(U.modo)){ U.modo=null; render(); } else if(['comercio','menu'].includes(U.janela)){ fechar(); } }
+  if(ev.key==='Escape'){ if(['aldeia','cidade','estrada','navio','cavaleiro','promover','ativar','muralha','expulsar','mover-de','mover-para'].includes(U.modo)){ U.modo=null; render(); } else if(['comercio','menu'].includes(U.janela)){ fechar(); } }
   if(ev.key===' ' && !U.janela && minhaVez() && !G.rolou && !U.ocupado && !U.modo){ ev.preventDefault(); document.querySelector('[data-acao="rolar"]')?.click(); }
 });
 
 let _rz=null; window.addEventListener('resize',()=>{ clearTimeout(_rz); _rz=setTimeout(()=>{ if(G) render(); },150); });
 
 /* começa: monta uma ilha de fundo e abre a tela inicial */
-G=novaPartida({formato:U.ini.formato,seed:U.ini.seed,jogadores:PESSOAS}); G.ordem=[0,1,2,3]; montarTabuleiro(); render();
+G=novaPartida({formato:U.ini.formato,seed:U.ini.seed,jogadores:PESSOAS.slice(0,4)}); G.ordem=[0,1,2,3]; montarTabuleiro(); render();
 G=null;
 abrirInicio();

@@ -15,18 +15,21 @@ const PERFIS = {
 /* ajustes finos (calibrados em simulação contra a versão anterior) */
 const K = {t:.22, top:.6, bancoSoCompleta:false, propostas:1, alivia:true, cid:.85, ald:1, est:1, carta:1, olhar:.8};
 
+/* ouro vale um pouco de cada recurso */
+function somaRes(p,res,v){ if(res==='ouro') RECURSOS.forEach(r=>p[r]+=v*.26); else p[res]+=v; }
+
 const Bot = {
   perfil(G,j){ return PERFIS[G.jogadores[j].perfil] || PERFIS.sommelier; },
 
   /* pontinhos de produção por recurso (para a interface e para os bots) */
   producao(G,j){
     const p=vazio();
-    Object.entries(G.edif).forEach(([vk,e])=>{ if(e.j!==j) return; const m=e.tipo==='cidade'?2:1; G.V.get(vk).tiles.forEach(id=>{ const t=G.tiles[id]; if(t.num && t.id!==G.ladrao) p[t.res]+=PIPS(t.num)*m; }); });
+    Object.entries(G.edif).forEach(([vk,e])=>{ if(e.j!==j) return; const m=e.tipo==='cidade'?2:1; G.V.get(vk).tiles.forEach(id=>{ const t=G.tiles[id]; if(t.num && t.id!==G.ladrao && !escondido(G,id)) somaRes(p,t.res,PIPS(t.num)*m); }); });
     return p;
   },
   prodVertice(G,vk,ladraoConta=.4){
     const p=vazio();
-    G.V.get(vk).tiles.forEach(id=>{ const t=G.tiles[id]; if(t.num) p[t.res]+=PIPS(t.num)*(t.id===G.ladrao?ladraoConta:1); });
+    G.V.get(vk).tiles.forEach(id=>{ const t=G.tiles[id]; if(t.num && !escondido(G,id)) somaRes(p,t.res,PIPS(t.num)*(t.id===G.ladrao?ladraoConta:1)); });
     return p;
   },
 
@@ -131,7 +134,7 @@ const Bot = {
   valorVertice(G,j,vk){
     const P=this.perfil(G,j), v=G.V.get(vk), prod=this.producao(G,j);
     let s=0; const novos=new Set();
-    v.tiles.forEach(id=>{ const t=G.tiles[id]; if(!t.num) return; let x=PIPS(t.num)*P.peso[t.res]*G.escassez[t.res]; if(t.id===G.ladrao) x*=.5; s+=x; if(prod[t.res]===0) novos.add(t.res); });
+    v.tiles.forEach(id=>{ const t=G.tiles[id]; if(escondido(G,id)){ s+=2.8; return; } if(!t.num) return; let x=PIPS(t.num)*(t.res==='ouro'?1.3:P.peso[t.res]*G.escassez[t.res]); if(t.id===G.ladrao) x*=.5; s+=x; if(t.res!=='ouro' && prod[t.res]===0) novos.add(t.res); });
     s += novos.size*1.4;
     if(bonusIlhaValido(G,j,vk)) s += 7;
     if(v.porto){
@@ -158,9 +161,27 @@ const Bot = {
       const L=G.comprimentos||[], meu=L[j]||0, dono=G.maiorEstrada, alvoL=dono===null?5:(L[dono]+1);
       if(dono!==j && alvoL-meu<=2 && meu>=3){ const e=this.estradaQueAlonga(G,j); if(e) add('estrada',e,(2.2/(alvoL-meu))*P.estrada); }
     }
+    if(exp(G,'cavaleiros')) this.objCavaleiros(G,j,add);
     if(G.baralho.length){ let v=1.25*P.carta*K.carta; const dono=G.maiorExercito, k=G.jogadores[j].cavaleiros; if(dono!==j && k>=1 && (dono===null||G.jogadores[dono].cavaleiros-k<=1)) v+=.5; add('carta',null,v); }
     out.sort((a,b)=>b.score-a.score);
     return out;
+  },
+
+  /* cavaleiros, ativação, promoção e muralhas */
+  objCavaleiros(G,j,add){
+    const meu=nCidades(G,j), perto=G.cav.barbaros/PASSOS_BARBAROS;
+    const cidades=G.jogadores.reduce((s,p)=>s+nCidades(G,p.id),0);
+    const def=G.jogadores.map(p=>forcaAtiva(G,p.id)), defesa=def.reduce((a,b2)=>a+b2,0);
+    const comCidade=G.jogadores.filter(p=>nCidades(G,p.id)>0).map(p=>p.id);
+    const souFraco = meu>0 && def[j]<=Math.min(...comCidade.map(i=>def[i]));
+    const risco = (defesa<cidades && souFraco) ? 2 : 1;
+    const minhas=meusCavaleiros(G,j), inativos=minhas.filter(([,k])=>!k.ativo);
+    const urg = (.4+perto*1.6)*(meu>0?1:.35)*risco;
+    const tentarDefensor = defesa>=cidades-1 && def[j]>=Math.max(...def)-1 ? .5 : 0;
+    inativos.forEach(([vk])=>add('ativar',vk,(1.1*urg+tentarDefensor)*(perto>=.4?1:.5)));
+    if(inativos.length===0 || minhas.length<2){ const l=lugaresDe(G,j,podeCavaleiro); if(l.length){ const vk=l.sort((a,b2)=>G.V.get(b2).tiles.length-G.V.get(a).tiles.length)[0]; add('cavaleiro',vk,1.3*urg+tentarDefensor); } }
+    minhas.filter(([vk])=>podePromover(G,j,vk)).slice(0,1).forEach(([vk])=>add('promover',vk,.7*urg));
+    if(meu>0){ const l=lugaresDe(G,j,podeMuralha); if(l.length) add('muralha',l[0],(total(G.jogadores[j].mao)>=6?1.2:.6)+(perto>.6&&souFraco?.8:0)); }
   },
 
   /* valor de cada recurso agora (para trocar e descartar) */
@@ -267,7 +288,7 @@ const Bot = {
     const vps=G.jogadores.map(p=>pontos(G,p.id,true)), lider=Math.max(...vps.filter((_,i)=>i!==j));
     let best=null, bs=-1e9;
     G.tiles.forEach(t=>{
-      if(t.id===G.ladrao) return;
+      if(!podeNuvemEm(G,j,t.id)) return;
       let s=0, vit=false;
       G.V.forEach(v=>{ if(!v.tiles.includes(t.id)) return; const e=G.edif[v.key]; if(!e) return; const m=e.tipo==='cidade'?2:1;
         if(e.j===j) s-=PIPS(t.num)*m*2.5;
@@ -276,7 +297,35 @@ const Bot = {
       s+=Math.random()*.1;
       if(s>bs){bs=s;best=t.id;}
     });
+    if(best===null){ const d=G.tiles.find(t=>t.res==='deserto'&&t.id!==G.ladrao)||G.tiles.find(t=>t.id!==G.ladrao); best=d.id; bs=0; }
+    this._notaNuvem=bs;
     return best;
+  },
+  ladraoOuPirata(G,j){
+    const t=this.ladrao(G,j), sn=this._notaNuvem;
+    if(!exp(G,'pirata') || G.pirata===null) return {tipo:'nuvem',t};
+    let bm=null, bp=-1;
+    G.mapa.mar.forEach(([q,r],m)=>{ if(m===G.pirata) return; let s=0; arestasDoHex(q,r).forEach(ek=>{ const d=G.navios[ek]; if(d!==undefined){ s+= d===j?-3:1+pontos(G,d,true)*.15; } }); if(vitimasPirata(G,j,m).length) s+=1.5; if(s>bp){bp=s;bm=m;} });
+    return bm!==null && bp>=2.5 && bp>sn*.5 ? {tipo:'pirata',m:bm} : {tipo:'nuvem',t};
+  },
+  escolherOuro(G,j,n){
+    const v=this.valores(G,j), out=[], mao={...G.jogadores[j].mao};
+    for(let i=0;i<n;i++){ const r=RECURSOS.filter(x=>G.banco[x]>0).sort((a,b2)=>v[b2]/(1+(mao[b2]-G.jogadores[j].mao[b2])*.6)-v[a]/(1+(mao[a]-G.jogadores[j].mao[a])*.6))[0]||'trigo'; out.push(r); mao[r]++; }
+    return out;
+  },
+  expulsar(G,j){
+    if(!exp(G,'cavaleiros') || this.ladraoMeAtrapalha(G,j)<3) return null;
+    return lugaresDe(G,j,podeExpulsar)[0]||null;
+  },
+  usarPeixes(G,j){
+    if(!exp(G,'pescadores')) return null;
+    const n=G.peixes[j]; if(n<2) return null;
+    if(n>=7 && G.baralho.length) return 'carta';
+    if(n>=5 && (restam(G,j,'estrada')>0) && this.alcance(G,j).some(s=>s.d>=1)) return 'estrada';
+    const top=this.objetivos(G,j)[0];
+    if(n>=4 && top){ const falta=RECURSOS.reduce((s,r)=>s+Math.max(0,(top.custo[r]||0)-G.jogadores[j].mao[r]),0); if(falta===1) return 'recurso'; }
+    if(n>=2 && this.ladraoMeAtrapalha(G,j)>=4) return 'nuvem';
+    return null;
   },
   vitima(G,j,tile){
     const vs=vitimasPossiveis(G,j,tile); if(!vs.length) return null;

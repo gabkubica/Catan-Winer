@@ -57,8 +57,9 @@ const FORMATOS = {
   duas:        {nome:'Duas ilhas',     desc:'Um estreito no meio.',                 navios:true, coords:()=>fromAscii(['.##...###','###...###','.##...###','..#...##.'])},
   ampulheta:   {nome:'Ampulheta',      desc:'Duas metades ligadas por um istmo.',   coords:()=>coordsHex(1).map(([q,r])=>[q-2,r]).concat(coordsHex(1).map(([q,r])=>[q+3,r-1]),[[0,0],[1,-1],[1,0],[0,1],[-1,-2],[2,1]])},
   arquipelago: {nome:'Arquipélago',    desc:'Ilhotas: portos e navios valem ouro.', navios:true, coords:()=>fromAscii(['###...##','##...###','...##...','##...###','.#....#.'])},
-  continente:  {nome:'Continente surpresa', desc:'Uma ilha nova, sorteada do zero.', gerado:true, coords:R=>continente(R,19+R.ri(3))},
-  ilhas:       {nome:'Ilhas surpresa', desc:'Várias ilhas sorteadas: precisa de navio.', gerado:true, navios:true, coords:R=>arquipelagoAleatorio(R,21)},
+  continente:  {nome:'Continente surpresa', desc:'Uma ilha nova, sorteada do zero.', gerado:true, coords:(R,g)=>continente(R,g?28+R.ri(3):19+R.ri(3))},
+  ilhas:       {nome:'Ilhas surpresa', desc:'Várias ilhas sorteadas: precisa de navio.', gerado:true, navios:true, coords:(R,g)=>arquipelagoAleatorio(R,g?31:21)},
+  grande:      {nome:'Grande',          desc:'A ilha maior, para 5 ou 6 jogadores.', soGrande:true, coords:()=>fromAscii(['..###..','.####..','.#####.','######.','.#####.','.####..','..###..'])},
 };
 
 /* ---------- bolsas de terrenos e números para n terrenos ---------- */
@@ -88,10 +89,11 @@ function ilhasDe(coords){
   return {id, n};
 }
 
-function gerarMapa(formato='classico', seed=1){
-  const F = FORMATOS[formato] || FORMATOS.classico;
+function gerarMapa(formato='classico', seed=1, opts={}){
+  let F = FORMATOS[formato] || FORMATOS.classico;
+  if(opts.grande && !F.gerado) F=FORMATOS.grande;
   const R = rngSeed(seed*2654435761 + formato.length*977);
-  let C = F.coords(rngSeed(seed*7919+13));
+  let C = F.coords(rngSeed(seed*7919+13), !!opts.grande);
   // remove repetidos
   const vistos=new Set(); C=C.filter(c=>{ const k=hk(...c); if(vistos.has(k)) return false; vistos.add(k); return true; });
   const land = new Set(C.map(c=>hk(...c)));
@@ -125,7 +127,7 @@ function gerarMapa(formato='classico', seed=1){
   const costa=[];
   tiles.forEach(t=>DIRS.forEach(([dq,dr],k)=>{ if(!land.has(hk(t.q+dq,t.r+dr))){ const a=vtxPt(t.q,t.r,k), b=vtxPt(t.q,t.r,(k+1)%6); const mx=(a[0]+b[0])/2, my=(a[1]+b[1])/2; costa.push({q:t.q,r:t.r,k,ang:Math.atan2(my-cy,mx-cx),a,b,d:Math.hypot(mx-cx,my-cy)}); }}));
   costa.sort((u,v)=>u.ang-v.ang);
-  const nPortos = Math.min(BAG_PORT.length, Math.floor(costa.length/3));
+  const nPortos = Math.min(BAG_PORT.length+(opts.grande?2:0), Math.floor(costa.length/3));
   const off = R.ri(costa.length), portos=[], usados=new Set(), step=costa.length/nPortos;
   for(let i=0;i<nPortos;i++){
     let j=Math.round(off+i*step)%costa.length, tries=0;
@@ -135,11 +137,30 @@ function gerarMapa(formato='classico', seed=1){
     const e=costa[j]; usados.add(vkey(e.a)); usados.add(vkey(e.b));
     portos.push({...e});
   }
-  const tipos = embaralhar(BAG_PORT,R); portos.forEach((p,i)=>p.tipo=tipos[i]);
+  const tipos = embaralhar(BAG_PORT.concat(nPortos>9?['3:1','3:1']:[]),R); portos.forEach((p,i)=>p.tipo=tipos[i]);
   const deserto = tiles.find(t=>t.res==='deserto');
   const ilhas = ilhasDe(C);
   tiles.forEach((t,i)=>t.ilha=ilhas.id[i]);
-  return {formato, seed, codigo:codigoDe(seed), tiles, portos, mar, nIlhas:ilhas.n, ladrao: deserto?deserto.id:0, cx, cy, navios: !!F.navios || ilhas.n>1};
+  const tam=new Array(ilhas.n).fill(0); ilhas.id.forEach(i=>tam[i]++); const principal=tam.indexOf(Math.max(...tam));
+  // rios de ouro: dois terrenos, de preferência fora da ilha principal
+  if(opts.ouro){
+    const cand=embaralhar(tiles.filter(t=>t.res!=='deserto' && t.num!==6 && t.num!==8),R).sort((a,b)=>(a.ilha===principal)-(b.ilha===principal));
+    cand.slice(0,2).forEach(t=>t.res='ouro');
+  }
+  // névoa: tudo fora da ilha principal começa escondido
+  let escondidos=[];
+  if(opts.nevoa && ilhas.n>1){ // a(s) maior(es) ilha(s) aparecem até ter uns 12 terrenos à vista
+    const ordem=[...Array(ilhas.n).keys()].sort((a,b)=>tam[b]-tam[a]), vis=new Set(); let n=0;
+    for(const i of ordem){ if(n>=12 && vis.size) break; vis.add(i); n+=tam[i]; }
+    if(vis.size<ilhas.n) escondidos=tiles.filter(t=>!vis.has(t.ilha)).map(t=>t.id); }
+  // pesqueiros: arestas de costa livres de porto, com números
+  let pesqueiros=[];
+  if(opts.pescadores){
+    const livres=costa.filter(e=>!usados.has(vkey(e.a))&&!usados.has(vkey(e.b)));
+    const nums=embaralhar([4,5,6,8,9,10],R), us=new Set(), passo=Math.max(1,Math.floor(livres.length/6));
+    for(let i=0;i<livres.length && pesqueiros.length<6;i+=passo){ const e=livres[(i+R.ri(passo))%livres.length]; if(us.has(vkey(e.a))||us.has(vkey(e.b))) continue; us.add(vkey(e.a)); us.add(vkey(e.b)); pesqueiros.push({...e,num:nums[pesqueiros.length]}); }
+  }
+  return {formato, seed, codigo:codigoDe(seed), tiles, portos, mar, nIlhas:ilhas.n, ladrao: deserto?deserto.id:0, cx, cy, navios: !!F.navios || ilhas.n>1, escondidos, pesqueiros, grande:!!opts.grande};
 }
 
 /* grafo de vértices e arestas (terra e mar) */
