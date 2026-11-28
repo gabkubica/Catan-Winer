@@ -6,8 +6,9 @@ const CUSTO = {
   aldeia:{madeira:1,argila:1,la:1,trigo:1},
   cidade:{trigo:2,pedra:3},
   carta:{la:1,trigo:1,pedra:1},
+  navio:{madeira:1,la:1},
 };
-const LIMITE = {estrada:15, aldeia:5, cidade:4};
+const LIMITE = {estrada:15, aldeia:5, cidade:4, navio:15};
 const DEV_INFO = {
   cavaleiro:{nome:'Cavaleiro',          desc:'Mova a nuvem e roube 1 carta.'},
   ponto:    {nome:'Ponto de vitória',   desc:'Vale 1 ponto. Fica escondida.'},
@@ -38,14 +39,14 @@ const vazio = () => ({madeira:0,argila:0,la:0,trigo:0,pedra:0});
 const total = m => RECURSOS.reduce((s,r)=>s+(m[r]||0),0);
 const temRec = (m,c) => RECURSOS.every(r=>(m[r]||0)>=(c[r]||0));
 
-function novaPartida({formato='classico', seed=1, jogadores}){
+function novaPartida({formato='classico', seed=1, jogadores, navios=null}){
   const mapa = gerarMapa(formato, seed);
   const {V,E} = montarGrafo(mapa);
   const baralho = embaralharReal([].concat(Array(14).fill('cavaleiro'),Array(5).fill('ponto'),Array(2).fill('estradas'),Array(2).fill('fartura'),Array(2).fill('monopolio')));
   const G = {
     mapa, V, E, tiles: mapa.tiles,
     jogadores: jogadores.map((p,i)=>({id:i, ...p, mao:vazio(), dev:[], cavaleiros:0, pub:{...vazio(),unk:0}})),
-    edif: {}, estr: {}, banco: {madeira:19,argila:19,la:19,trigo:19,pedra:19},
+    edif: {}, estr: {}, navios: {}, ilhasDe: jogadores.map(()=>new Set()), bonusIlha: jogadores.map(()=>0), usaNavios: navios===null ? mapa.navios : !!navios, banco: {madeira:19,argila:19,la:19,trigo:19,pedra:19},
     baralho, ladrao: mapa.ladrao, vez: 0, turno: 0, rodada: 0,
     fase: 'fundacao', rolou: false, devJogada: false, dados: null,
     maiorEstrada: null, maiorExercito: null, vencedor: null, log: [],
@@ -74,22 +75,25 @@ function receber(G,j,r,n=1,publico=true){ const k=Math.min(n,G.banco[r]); G.banc
 function pagar(G,j,custo){ RECURSOS.forEach(r=>{ const n=custo[r]||0; G.jogadores[j].mao[r]-=n; G.banco[r]+=n; pubPerde(G,j,r,n); }); }
 
 /* ---------- contagens ---------- */
-const contar = (G,j,tipo) => tipo==='estrada' ? Object.values(G.estr).filter(x=>x===j).length : Object.values(G.edif).filter(e=>e.j===j&&e.tipo===tipo).length;
+const ilhaDoVertice = (G,vk) => { const t=G.V.get(vk).tiles[0]; return t===undefined?-1:G.tiles[t].ilha; };
+const bonusIlhaValido = (G,j,vk) => G.usaNavios && G.mapa.nIlhas>1 && !G.ilhasDe[j].has(ilhaDoVertice(G,vk));
+const contar = (G,j,tipo) => tipo==='estrada' ? Object.values(G.estr).filter(x=>x===j).length : tipo==='navio' ? Object.values(G.navios).filter(x=>x===j).length : Object.values(G.edif).filter(e=>e.j===j&&e.tipo===tipo).length;
 const restam = (G,j,tipo) => LIMITE[tipo]-contar(G,j,tipo);
 
 /* ---------- posições válidas ---------- */
 function livreDistancia(G,vk){ const v=G.V.get(vk); return !G.edif[vk] && v.adj.every(a=>!G.edif[a]); }
-function tocaRede(G,j,vk){ return G.V.get(vk).arestas.some(e=>G.estr[e]===j); }
+function tocaRede(G,j,vk){ return G.V.get(vk).arestas.some(e=>G.estr[e]===j || G.navios[e]===j); }
+const arestaLivre = (G,ek) => G.estr[ek]===undefined && G.navios[ek]===undefined;
 function podeAldeia(G,j,vk,fundacao=false){
-  if(!G.V.has(vk) || !livreDistancia(G,vk)) return false;
+  if(!G.V.has(vk) || !G.V.get(vk).tiles.length || !livreDistancia(G,vk)) return false;
   if(restam(G,j,'aldeia')<=0) return false;
   return fundacao || tocaRede(G,j,vk);
 }
 function podeCidade(G,j,vk){ const e=G.edif[vk]; return !!e && e.j===j && e.tipo==='aldeia' && restam(G,j,'cidade')>0; }
 function podeEstrada(G,j,ek,origem=null){
-  if(!G.E.has(ek) || G.estr[ek]!==undefined) return false;
-  if(restam(G,j,'estrada')<=0) return false;
+  if(!G.E.has(ek) || !arestaLivre(G,ek)) return false;
   const e=G.E.get(ek);
+  if(!e.terra || restam(G,j,'estrada')<=0) return false;
   if(origem) return e.a===origem || e.b===origem;   // fundação: encosta na aldeia recém-posta
   return [e.a,e.b].some(vk=>{
     const ed=G.edif[vk];
@@ -98,6 +102,19 @@ function podeEstrada(G,j,ek,origem=null){
     return G.V.get(vk).arestas.some(x=>x!==ek && G.estr[x]===j);
   });
 }
+function podeNavio(G,j,ek,origem=null){
+  if(!G.usaNavios || !G.E.has(ek) || !arestaLivre(G,ek)) return false;
+  const e=G.E.get(ek);
+  if(!e.agua || restam(G,j,'navio')<=0) return false;
+  if(origem) return e.a===origem || e.b===origem;
+  return [e.a,e.b].some(vk=>{
+    const ed=G.edif[vk];
+    if(ed && ed.j===j) return true;
+    if(ed && ed.j!==j) return false;
+    return G.V.get(vk).arestas.some(x=>x!==ek && G.navios[x]===j);   // navio só continua de navio (ou de aldeia)
+  });
+}
+const lugaresNavio = (G,j,origem=null) => G.usaNavios ? [...G.E.keys()].filter(k=>podeNavio(G,j,k,origem)) : [];
 const lugaresAldeia = (G,j,fund=false) => [...G.V.keys()].filter(k=>podeAldeia(G,j,k,fund));
 const lugaresCidade = (G,j) => Object.keys(G.edif).filter(k=>podeCidade(G,j,k));
 const lugaresEstrada = (G,j,origem=null) => [...G.E.keys()].filter(k=>podeEstrada(G,j,k,origem));
@@ -107,9 +124,13 @@ function construir(G,j,tipo,alvo,{gratis=false, fundacao=false}={}){
   if(!gratis && !fundacao) pagar(G,j,CUSTO[tipo]);
   const nome=G.jogadores[j].nome;
   if(tipo==='estrada'){ G.estr[alvo]=j; recalcMaiorEstrada(G); }
-  else if(tipo==='aldeia'){ G.edif[alvo]={j,tipo:'aldeia'}; recalcMaiorEstrada(G); }
+  else if(tipo==='navio'){ G.navios[alvo]=j; recalcMaiorEstrada(G); }
+  else if(tipo==='aldeia'){ G.edif[alvo]={j,tipo:'aldeia'}; recalcMaiorEstrada(G);
+    const ilha=ilhaDoVertice(G,alvo);
+    if(fundacao) G.ilhasDe[j].add(ilha);
+    else if(bonusIlhaValido(G,j,alvo)){ G.ilhasDe[j].add(ilha); G.bonusIlha[j]++; log(G, `${nome} chegou a uma ilha nova (+1 ponto)`, j); } }
   else if(tipo==='cidade'){ G.edif[alvo]={j,tipo:'cidade'}; }
-  if(!fundacao) log(G, `${nome} construiu ${tipo==='estrada'?'uma estrada':tipo==='aldeia'?'uma aldeia':'uma cidade'}`, j);
+  if(!fundacao) log(G, `${nome} construiu ${tipo==='estrada'?'uma estrada':tipo==='navio'?'um navio':tipo==='aldeia'?'uma aldeia':'uma cidade'}`, j);
   checarVitoria(G);
 }
 /* recursos da 2ª aldeia na fundação */
@@ -216,16 +237,20 @@ function trocarJogadores(G,a,b,daA,daB){
 }
 
 /* ---------- maior estrada / maior exército ---------- */
+/* rota mais longa: estradas e navios; troca de estrada para navio só passando por uma aldeia/cidade sua */
 function estradaMaisLonga(G,j){
-  const minhas = Object.keys(G.estr).filter(e=>G.estr[e]===j);
+  const tipoDe = ek => G.estr[ek]===j ? 'e' : G.navios[ek]===j ? 'n' : null;
+  const minhas = Object.keys(G.estr).filter(e=>G.estr[e]===j).concat(Object.keys(G.navios).filter(e=>G.navios[e]===j));
   if(!minhas.length) return 0;
   const bloq = vk => { const e=G.edif[vk]; return e && e.j!==j; };
+  const meu = vk => { const e=G.edif[vk]; return e && e.j===j; };
   let best=0;
   const usadas=new Set();
-  const dfs=(vk,len)=>{ if(len>best) best=len; if(len>0 && bloq(vk)) return;
-    for(const ek of G.V.get(vk).arestas){ if(G.estr[ek]!==j || usadas.has(ek)) continue; usadas.add(ek); const e=G.E.get(ek); dfs(e.a===vk?e.b:e.a, len+1); usadas.delete(ek); } };
+  const dfs=(vk,len,ult)=>{ if(len>best) best=len; if(len>0 && bloq(vk)) return;
+    for(const ek of G.V.get(vk).arestas){ const t=tipoDe(ek); if(!t || usadas.has(ek)) continue; if(ult && t!==ult && !meu(vk)) continue;
+      usadas.add(ek); const e=G.E.get(ek); dfs(e.a===vk?e.b:e.a, len+1, t); usadas.delete(ek); } };
   const pontas=new Set(); minhas.forEach(ek=>{ const e=G.E.get(ek); pontas.add(e.a); pontas.add(e.b); });
-  pontas.forEach(vk=>dfs(vk,0));
+  pontas.forEach(vk=>dfs(vk,0,null));
   return best;
 }
 function recalcMaiorEstrada(G){
@@ -249,6 +274,7 @@ function recalcMaiorExercito(G){
 function pontos(G,j,publico=false){
   let p=0; Object.values(G.edif).forEach(e=>{ if(e.j===j) p+= e.tipo==='cidade'?2:1; });
   if(G.maiorEstrada===j) p+=2; if(G.maiorExercito===j) p+=2;
+  p+=G.bonusIlha[j]||0;
   if(!publico) p+=G.jogadores[j].dev.filter(d=>d.tipo==='ponto').length;
   return p;
 }

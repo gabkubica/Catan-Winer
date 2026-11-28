@@ -13,7 +13,7 @@ const PESSOAS = [
 let G = null, IO = null;
 const U = { modo:null, resolve:null, fimTurno:null, origem:null, gratis:0, ocupado:false, abertos:new Set([]),
             vistos:new Set(), chips:[], realce:null, sombraDe:null, ritmo:700, ultimoRoubo:-1,
-            ini:{formato:'classico', seed: aleatorio(1679616), ritmo:700} };
+            ini:{formato:'classico', seed: aleatorio(1679616), ritmo:700, navios:null} };
 const corDe = j => PLAYERS[G.jogadores[j].cor];
 const sleep = ms => new Promise(r=>setTimeout(r,ms));
 
@@ -30,6 +30,7 @@ function geometria(mapa, Rr){
   mapa.tiles.forEach(t=>{ const [x,y]=hx(t.q,t.r); pts.push([x-1,y-1.15],[x+1,y+1.15]); });
   mapa.portos.forEach(p=>{ const [tx,ty]=hx(p.q,p.r), mx=(p.a[0]+p.b[0])/2, my=(p.a[1]+p.b[1])/2, dx=mx-tx, dy=my-ty, L=Math.hypot(dx,dy); pts.push([mx+dx/L*1.22,my+dy/L*1.22]); });
   const mnx=Math.min(...pts.map(p=>p[0])), mxx=Math.max(...pts.map(p=>p[0])), mny=Math.min(...pts.map(p=>p[1])), mxy=Math.max(...pts.map(p=>p[1]));
+  if(mapa.navios) (mapa.mar||[]).forEach(([q,r])=>{ const [x,y]=hx(q,r); pts.push([x-.75,y-.8],[x+.75,y+.8]); });
   const pad=.08, W=(mxx-mnx+pad*2)*Rr, H=(mxy-mny+pad*2)*Rr, ox=(-mnx+pad)*Rr, oy=(-mny+pad)*Rr;
   return {W,H,ox,oy,R:Rr,P:(x,y)=>[ox+x*Rr, oy+y*Rr]};
 }
@@ -43,6 +44,7 @@ function ficha(t,x,y,Rr){
 function desenharBase(mapa, Rr, pre='b'){
   const g=geometria(mapa,Rr), P=g.P, gr=pre+'gr';
   let defs=grainDef(gr,7), o='';
+  if(mapa.navios) mapa.mar.forEach(([q,r])=>{ const [x,y]=P(...hx(q,r)); o+=`<path d="${hexPath(x,y,Rr-3,Rr*.12)}" fill="#2b5a95" fill-opacity=".55" stroke="#4f86c9" stroke-opacity=".5" stroke-width="1.5"/>`; });
   mapa.tiles.forEach(t=>{ const [x,y]=P(...hx(t.q,t.r)); o+=`<path d="${hexPath(x,y,Rr*1.2,Rr*.22)}" fill="#f3e6cc"/>`; });
   mapa.tiles.forEach(t=>{ const [x,y]=P(...hx(t.q,t.r)); o+=`<path d="${hexPath(x,y,Rr*1.08,Rr*.16)}" fill="#e8d6b0"/>`; });
   mapa.portos.forEach(p=>o+=desenhaPorto(p,Rr,g.ox,g.oy,mapa));
@@ -64,6 +66,19 @@ function montarTabuleiro(){
   svg.innerHTML=`<defs>${defs}</defs><g id="g-base">${o}</g><g id="g-apaga"></g><g id="g-sombra"></g><g id="g-realce"></g><g id="g-pecas"></g><g id="g-alvos"></g>${nuvem}`;
   const nv=$('nuvem'); nv.style.transition='none'; posNuvem(); nv.getBoundingClientRect(); nv.style.transition='';
   U.vistos=new Set(); U.sombraDe=null;
+}
+/* meio de uma aresta, puxado para o lado do mar; ângulo da aresta */
+function meioMar(ek){
+  const e=G.E.get(ek), a=G.V.get(e.a), b=G.V.get(e.b); let mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+  if(e.tiles.length===1){ const t=G.tiles[e.tiles[0]], [tx,ty]=hx(t.q,t.r), dx=mx-tx, dy=my-ty, L=Math.hypot(dx,dy); mx+=dx/L*.2; my+=dy/L*.2; }
+  const [x,y]=B.P(mx,my); return [x,y,Math.atan2(b.y-a.y,b.x-a.x)];
+}
+function navioSVG(x,y,s,cor,traco,contorno=false){
+  const hull=`M${f(x-s*.5)} ${f(y+s*.05)}L${f(x+s*.5)} ${f(y+s*.05)}L${f(x+s*.32)} ${f(y+s*.34)}L${f(x-s*.32)} ${f(y+s*.34)}Z`;
+  const vela=`M${f(x-s*.02)} ${f(y-s*.55)}L${f(x-s*.02)} ${f(y-s*.02)}L${f(x-s*.4)} ${f(y-s*.02)}Z`;
+  const vela2=`M${f(x+s*.06)} ${f(y-s*.45)}L${f(x+s*.06)} ${f(y-s*.02)}L${f(x+s*.34)} ${f(y-s*.02)}Z`;
+  const st=`stroke="${traco}" stroke-width="${f(Math.max(1.6,s*.08))}" stroke-linejoin="round"`;
+  return `<path d="${hull}" fill="${cor}" ${st}/><path d="${vela}" fill="${contorno?cor:'#fffaf2'}" ${st}/><path d="${vela2}" fill="${contorno?cor:cor}" ${st}/>`;
 }
 function centroTile(id){ const t=G.tiles[id]; return B.P(...hx(t.q,t.r)); }
 function posNuvem(){ const [x,y]=centroTile(G.ladrao); $('nuvem').style.transform=`translate(${f(x)}px,${f(y)}px)`; }
@@ -96,6 +111,9 @@ function renderTabuleiro(){
     pe+=`<g class="${novo?'novo':''}"><path d="M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}" stroke="${c.traco}" stroke-width="${f(R*.2)}" stroke-linecap="round"/><path d="M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}" stroke="${c.cor}" stroke-width="${f(R*.12)}" stroke-linecap="round"/></g>`; });
   Object.entries(G.edif).forEach(([vk,e])=>{ const v=G.V.get(vk), [x,y]=P(v.x,v.y), id='v'+vk+e.tipo; const novo=!U.vistos.has(id); U.vistos.add(id);
     pe+=`<g class="${novo?'novo':''}">${predioV2(x,y,G.jogadores[e.j].cor,e.tipo,R)}</g>`; });
+  Object.entries(G.navios).forEach(([ek,j])=>{ const [x,y,ang]=meioMar(ek), c=corDe(j), e=G.E.get(ek), a=G.V.get(e.a), b=G.V.get(e.b); const A=P(a.x+(b.x-a.x)*.2,a.y+(b.y-a.y)*.2), Bp=P(b.x+(a.x-b.x)*.2,b.y+(a.y-b.y)*.2);
+    const novo=!U.vistos.has('n'+ek); U.vistos.add('n'+ek);
+    pe+=`<g class="${novo?'novo':''}"><path d="M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}" stroke="${c.cor}" stroke-width="4" stroke-dasharray="5 5" stroke-linecap="round" opacity=".9"/>${navioSVG(x,y,R*.5,c.cor,c.traco)}</g>`; });
   $('g-pecas').innerHTML=pe;
   // alvos clicáveis
   let al='';
@@ -105,6 +123,8 @@ function renderTabuleiro(){
   if(m==='estrada'||m==='fund-estrada'||m==='estrada-gratis') lugaresEstrada(G,HUMANO,m==='fund-estrada'?U.origem:null).forEach(ek=>{ const e=G.E.get(ek), a=G.V.get(e.a), b=G.V.get(e.b);
     const A=P(a.x+(b.x-a.x)*.2,a.y+(b.y-a.y)*.2), Bp=P(b.x+(a.x-b.x)*.2,b.y+(a.y-b.y)*.2), d=`M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}`;
     al+=`<g class="alvo-e" data-e="${ek}"><path d="${d}" stroke="transparent" stroke-width="24"/><path class="tr" d="${d}" stroke="#fffaf2" stroke-opacity=".75" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 13"/></g>`; });
+  if(m==='navio'||m==='fund-estrada'||m==='estrada-gratis') lugaresNavio(G,HUMANO,m==='fund-estrada'?U.origem:null).forEach(ek=>{ const [x,y]=meioMar(ek);
+    al+=`<g class="alvo-e" data-n="${ek}"><circle class="tr" cx="${f(x)}" cy="${f(y)}" r="${f(R*.26)}" fill="#0e2a4f" fill-opacity=".55" stroke="#fffaf2" stroke-opacity=".85" stroke-width="2.5" stroke-dasharray="4 4"/><g opacity=".7">${navioSVG(x,y+R*.03,R*.3,'#9dbde4','#9dbde4',true)}</g></g>`; });
   if(m==='ladrao') G.tiles.forEach(t=>{ if(t.id===G.ladrao) return; const [x,y]=P(...hx(t.q,t.r)); al+=`<g class="alvo-t" data-t="${t.id}"><path d="${hexPath(x,y,R-6,R*.1)}" fill="#fffaf2" fill-opacity=".06" stroke="#fffaf2" stroke-width="3" stroke-dasharray="7 6"/></g>`; });
   $('g-alvos').innerHTML=al;
 }
@@ -154,6 +174,7 @@ function renderLateral(){
     const p=G.jogadores[j], c=corDe(j), eu=j===HUMANO, vez=G.vez===j && G.fase!=='fim';
     const pts=pontos(G,j,!eu), perf=p.bot?(PERFIS[p.perfil]||{}).estilo:'você';
     const chips=[]; if(G.maiorEstrada===j) chips.push(`<span class="chip ouro">${icoEstrada}Maior estrada</span>`); if(G.maiorExercito===j) chips.push(`<span class="chip ouro">${icoEspada}Maior exército</span>`);
+    if(G.bonusIlha[j]) chips.push(`<span class="chip ouro" title="Pontos por ilhas novas">ilha nova +${G.bonusIlha[j]}</span>`);
     chips.push(`<span class="chip" title="Cavaleiros jogados">${icoEspada}${p.cavaleiros}</span>`, `<span class="chip" title="Maior trecho de estrada">${icoEstrada}${(G.comprimentos||[])[j]||0}</span>`);
     const prod=Bot.producao(G,j), nums=[...new Set(Object.entries(G.edif).filter(([,e])=>e.j===j).flatMap(([vk])=>G.V.get(vk).tiles.map(id=>G.tiles[id].num).filter(Boolean)))].sort((a,b)=>a-b);
     const portos=portosDe(G,j);
@@ -161,7 +182,7 @@ function renderLateral(){
       <div class="lin"><span class="rot">Produz no</span>${nums.length?nums.map(n=>`<span class="fn ${n===6||n===8?'q':''}">${n}</span>`).join(''):'—'}</div>
       <div class="lin"><span class="rot">Recursos</span>${RECURSOS.filter(r=>prod[r]).map(r=>`<span class="chip">${iconeV2(r,14)}${prod[r]}</span>`).join('')||'—'}</div>
       <div class="lin"><span class="rot">Portos</span>${portos.length?portos.map(t=>`<span class="chip">${t==='3:1'?'3:1':iconeV2(t,14)+'2:1'}</span>`).join(''):'nenhum'}</div>
-      <div class="lin"><span class="rot">Peças</span><span class="chip">${restam(G,j,'estrada')} estradas</span><span class="chip">${restam(G,j,'aldeia')} aldeias</span><span class="chip">${restam(G,j,'cidade')} cidades</span></div></div>`;
+      <div class="lin"><span class="rot">Peças</span><span class="chip">${restam(G,j,'estrada')} estradas</span><span class="chip">${restam(G,j,'aldeia')} aldeias</span><span class="chip">${restam(G,j,'cidade')} cidades</span>${G.usaNavios?`<span class="chip">${restam(G,j,'navio')} navios</span>`:''}</div></div>`;
     const ch=U.chips.filter(x=>x.j===j).map(x=>`<div class="ganhou ${x.cls||''}" style="animation-delay:-${agora-x.t0}ms">${x.html}</div>`).join('');
     return `<div class="jog ${vez?'vez':''} ${U.abertos.has(j)?'aberto':''}" data-acao="expandir" data-j="${j}">${ch}
       <div class="l1"><span class="cor" style="background:${c.cor}"></span>${avatarV2(p.cor,38,p.av)}
@@ -190,6 +211,7 @@ function podeConstruir(t){
   if(t==='estrada') return lugaresEstrada(G,HUMANO).length>0;
   if(t==='aldeia') return lugaresAldeia(G,HUMANO).length>0;
   if(t==='cidade') return lugaresCidade(G,HUMANO).length>0;
+  if(t==='navio') return lugaresNavio(G,HUMANO).length>0;
 }
 function renderBase(){
   const P=G.jogadores[HUMANO], m=P.mao;
@@ -197,9 +219,9 @@ function renderBase(){
   const tipos=['cavaleiro','estradas','fartura','monopolio','ponto'];
   const devs = tipos.map(t=>{ const cs=P.dev.filter(d=>d.tipo===t); if(!cs.length) return ''; const pode=podeJogarDev(G,HUMANO,t)&&!U.ocupado&&!U.modo&&G.vencedor===null; const nova=cs.every(d=>d.turno===G.turno)&&t!=='ponto';
     return `<button class="dv ${t==='ponto'?'ponto':''} ${pode?'pode':''} ${nova?'nova':''}" data-acao="jogar-dev" data-t="${t}" title="${DEV_INFO[t].nome}: ${DEV_INFO[t].desc}">${devIcone(t)}${DEV_INFO[t].nome}${cs.length>1?`<span class="q">${cs.length}</span>`:''}</button>`; }).join('');
-  const BTS=[['estrada','Estrada'],['aldeia','Aldeia'],['cidade','Cidade'],['carta','Carta']];
+  const BTS=[['estrada','Estrada']].concat(G.usaNavios?[['navio','Navio']]:[],[['aldeia','Aldeia'],['cidade','Cidade'],['carta','Carta']]);
   const cons = BTS.map(([t,n])=>{ const ok=podeConstruir(t); const rest = t==='carta'?`${G.baralho.length} no monte`:`restam ${restam(G,HUMANO,t)}`;
-    return `<button class="cb ${U.modo===t?'sel':''}" data-acao="construir" data-t="${t}" ${ok||U.modo===t?'':'disabled'}>${pecaIcone(t,P.cor,34)}<b>${n}</b><span class="custo">${RECURSOS.flatMap(r=>Array(CUSTO[t][r]||0).fill(r)).map(r=>iconeV2(r,13)).join('')}</span><small>${rest}</small></button>`; }).join('');
+    return `<button class="cb ${U.modo===t?'sel':''}" data-acao="construir" data-t="${t}" ${ok||U.modo===t?'':'disabled'}>${t==='navio'?`<svg width="34" height="34" viewBox="0 0 34 34">${navioSVG(17,19,30,PLAYERS[P.cor].cor,PLAYERS[P.cor].traco)}</svg>`:pecaIcone(t,P.cor,34)}<b>${n}</b><span class="custo">${RECURSOS.flatMap(r=>Array(CUSTO[t][r]||0).fill(r)).map(r=>iconeV2(r,13)).join('')}</span><small>${rest}</small></button>`; }).join('');
   const d=G.dados||G.ultimosDados;
   const bandeja=`<div class="peca bandeja">${d?dadoChato(d[0])+dadoChato(d[1])+`<span class="soma">${d[0]+d[1]}</span>`:dadoChato(1)+dadoChato(1)+'<span class="soma">–</span>'}</div>`;
   let bts='';
@@ -223,10 +245,10 @@ function renderAviso(){
   if(G.fase==='fim'){ txt=`${G.jogadores[G.vencedor].nome} venceu!`; bt=`<button class="bt peq sol" data-acao="novo-jogo">Nova partida</button>`; }
   else if(j!==HUMANO){ txt=`${G.jogadores[j].nome} está jogando…`; pulsa=true; }
   else if(U.modo==='fund-aldeia') txt='Escolha onde fundar sua aldeia';
-  else if(U.modo==='fund-estrada') txt='Agora uma estrada saindo dela';
+  else if(U.modo==='fund-estrada') txt=G.usaNavios&&lugaresNavio(G,HUMANO,U.origem).length?'Agora uma estrada ou um navio saindo dela':'Agora uma estrada saindo dela';
   else if(U.modo==='ladrao') txt='Escolha para onde vai a nuvem de chuva';
-  else if(U.modo==='estrada-gratis'){ txt=`Estrada grátis · faltam ${U.gratis}`; bt=`<button class="bt peq" data-acao="pular-gratis">Pular</button>`; }
-  else if(U.modo){ txt=`Escolha onde construir: ${U.modo==='aldeia'?'aldeia':U.modo==='cidade'?'cidade (sobre uma aldeia sua)':'estrada'}`; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
+  else if(U.modo==='estrada-gratis'){ txt=`${G.usaNavios?'Estrada ou navio':'Estrada'} grátis · faltam ${U.gratis}`; bt=`<button class="bt peq" data-acao="pular-gratis">Pular</button>`; }
+  else if(U.modo){ txt=`Escolha onde construir: ${U.modo==='aldeia'?'aldeia':U.modo==='cidade'?'cidade (sobre uma aldeia sua)':U.modo==='navio'?'navio (no mar, saindo de uma aldeia ou de outro navio)':'estrada'}`; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
   else if(G.fase==='fundacao') txt='Sua vez de fundar';
   else if(!G.rolou) txt='Sua vez: role os dados';
   else txt='Sua vez: construa, troque ou passe a vez';
@@ -362,26 +384,32 @@ function miniMapa(mapa,Rr=13){
 }
 function abrirInicio(){
   U.janela='inicio';
-  const I=U.ini, mapa=gerarMapa(I.formato,I.seed), prev=desenharBase(mapa,40,'p');
+  const I=U.ini, mapa=gerarMapa(I.formato,I.seed), F=FORMATOS[I.formato];
+  const nav = I.navios===null ? mapa.navios : I.navios; mapa.navios=nav;
+  const prev=desenharBase(mapa,40,'p');
   abrir(`<div class="modal inicio"><div class="cab">${$('marca').innerHTML.replace('Terroir','')}<h2>Nova partida</h2></div>
     <div class="ini-grid"><div>
       <div class="rot" style="margin-bottom:8px">Formato da ilha</div>
-      <div class="formas">${Object.entries(FORMATOS).map(([k,F])=>`<button class="forma ${k===I.formato?'on':''}" data-acao="i-forma" data-f="${k}">${miniMapa(gerarMapa(k,I.seed))}<b>${F.nome}</b></button>`).join('')}</div>
+      <div class="formas">${Object.entries(FORMATOS).map(([k,Fm])=>`<button class="forma ${k===I.formato?'on':''}" data-acao="i-forma" data-f="${k}" title="${Fm.desc}">${miniMapa(gerarMapa(k,I.seed))}<b>${Fm.nome}</b></button>`).join('')}</div>
       <div class="previa"><svg viewBox="0 0 ${f(prev.g.W)} ${f(prev.g.H)}"><defs>${prev.defs}</defs>${prev.o}</svg></div>
       <div class="cod"><span class="rot">Código</span><input id="i-cod" value="${codigoDe(I.seed)}" maxlength="9" spellcheck="false"><button class="bt peq" data-acao="i-usar">Usar código</button><button class="bt sol peq" data-acao="i-sortear">Sortear outra</button></div>
     </div><div>
-      <div class="rot" style="margin-bottom:8px">Na mesa com você</div>
-      <div class="bots-ini">${PESSOAS.slice(1).map(p=>`<div class="bot-ini">${avatarV2(p.cor,44,p.av)}<div><b>${p.nome}</b><small>${PERFIS[p.perfil].estilo}</small></div></div>`).join('')}</div>
-      <p style="margin-top:12px;font-size:13.5px">Regras clássicas: 10 pontos para vencer, ladrão (a nuvem de chuva) no 7, cartas de desenvolvimento, maior estrada e maior exército. A ordem dos jogadores é sorteada.</p>
+      <div class="mapa-desc"><b>${F.nome}.</b> ${F.desc} ${mapa.tiles.length} terrenos, ${mapa.portos.length} portos${mapa.nIlhas>1?`, ${mapa.nIlhas} ilhas`:''}.</div>
+      <div class="rot" style="margin:14px 0 8px">Navios</div>
+      <div class="seg"><button class="${nav?'on':''}" data-acao="i-navios" data-v="1">Com navios</button><button class="${nav?'':'on'}" data-acao="i-navios" data-v="0">Sem navios</button></div>
+      <p style="margin-top:8px;font-size:13px">Navio custa 1 madeira e 1 lã, vai pelo mar e sai de uma aldeia sua no litoral ou de outro navio seu. Conta na maior estrada.${mapa.nIlhas>1?' A primeira aldeia em cada ilha nova vale +1 ponto.':''}</p>
+      <div class="rot" style="margin:14px 0 8px">Na mesa com você</div>
+      <div class="bots-ini">${PESSOAS.slice(1).map(p=>`<div class="bot-ini">${avatarV2(p.cor,40,p.av)}<div><b>${p.nome}</b><small>${PERFIS[p.perfil].estilo}</small></div></div>`).join('')}</div>
       <div class="rot" style="margin:14px 0 8px">Ritmo dos bots</div>
       <div class="seg"><button class="${I.ritmo===1000?'on':''}" data-acao="i-ritmo" data-v="1000">Calmo</button><button class="${I.ritmo===700?'on':''}" data-acao="i-ritmo" data-v="700">Normal</button><button class="${I.ritmo===330?'on':''}" data-acao="i-ritmo" data-v="330">Rápido</button></div>
-      <div style="margin-top:22px"><button class="bt vinho grande" data-acao="i-jogar" style="width:100%">Jogar</button></div>
+      <div style="margin-top:20px"><button class="bt vinho grande" data-acao="i-jogar" style="width:100%">Jogar</button></div>
     </div></div></div>`);
 }
 function abrirMenu(){
   U.janela='menu';
   abrir(`<div class="modal" style="max-width:520px"><div class="cab"><h2>Menu</h2><button class="bt ic x" data-acao="fechar">✕</button></div>
     <p><b>Como jogar.</b> Na fundação, cada um põe 2 aldeias com uma estrada. Depois, na sua vez: role os dados, troque e construa. Os terrenos com o número sorteado produzem para quem está em volta. No 7, quem tem mais de 7 cartas descarta metade e quem rolou move a nuvem de chuva, que para a produção do terreno, e rouba 1 carta.</p>
+    <p><b>Navios.</b> Nos mapas com mar, o navio (1 madeira + 1 lã) leva a outras ilhas. Ele sai de uma aldeia sua no litoral ou de outro navio. Estrada e navio só se ligam passando por uma aldeia. A primeira aldeia em cada ilha nova vale +1 ponto.</p>
     <p>Clique nas suas cartas para abrir o comércio. Clique num jogador à direita para ver em que números ele produz. <b>Esc</b> cancela uma construção.</p>
     <div class="botoes"><button class="bt" data-acao="fechar">Continuar</button><button class="bt vinho" data-acao="novo-jogo">Nova partida</button></div></div>`);
 }
@@ -397,11 +425,12 @@ function abrirFim(){
 /* =========================================================
    PARTIDA
    ========================================================= */
-function iniciar(formato,seed){
+function iniciar(formato,seed,navios=null){
   if(IO) IO.vivo=false;
   U.modo=null; U.resolve=null; U.fimTurno=null; U.ocupado=false; U.troca=null; U.chips=[]; U.realce=null; U.ultimoRoubo=-1;
   fechar();
-  G=novaPartida({formato,seed,jogadores:PESSOAS});
+  G=novaPartida({formato,seed,jogadores:PESSOAS,navios});
+  G.mapa.navios=G.usaNavios;
   G.ordem=embaralharReal([0,1,2,3]);
   U.ritmo=U.ini.ritmo;
   montarTabuleiro();
@@ -429,20 +458,26 @@ function iniciar(formato,seed){
    ========================================================= */
 $('tab').addEventListener('click', async ev=>{
   if(!G) return;
-  const v=ev.target.closest('[data-v]'), e=ev.target.closest('[data-e]'), t=ev.target.closest('[data-t]');
+  const v=ev.target.closest('[data-v]'), e=ev.target.closest('[data-e]'), t=ev.target.closest('[data-t]'), nv=ev.target.closest('[data-n]');
   const m=U.modo;
   if(v && (m==='fund-aldeia')){
     const vk=v.dataset.v; construir(G,HUMANO,'aldeia',vk,{fundacao:true});
     if(G.etapaFundacao===2){ const got=recursosIniciais(G,HUMANO,vk); const g=G.jogadores.map(()=>vazio()); got.forEach(r=>g[HUMANO][r]++); mostrarProducao(0,g); }
     U.origem=vk; U.modo='fund-estrada'; render(); return;
   }
+  if(nv && m==='fund-estrada'){
+    construir(G,HUMANO,'navio',nv.dataset.n,{fundacao:true}); log(G,'Você fundou uma aldeia',HUMANO);
+    U.modo=null; const r=U.resolve; U.resolve=null; render(); r&&r(); return;
+  }
+  if(nv && m==='navio'){ construir(G,HUMANO,'navio',nv.dataset.n); U.modo=null; render(); return; }
+  if(nv && m==='estrada-gratis'){ construir(G,HUMANO,'navio',nv.dataset.n,{gratis:true}); U.gratis--; if(U.gratis<=0||!(lugaresEstrada(G,HUMANO).length+lugaresNavio(G,HUMANO).length)){ U.modo=null; U.gratis=0; } render(); return; }
   if(e && m==='fund-estrada'){
     construir(G,HUMANO,'estrada',e.dataset.e,{fundacao:true}); log(G,'Você fundou uma aldeia',HUMANO);
     U.modo=null; const r=U.resolve; U.resolve=null; render(); r&&r(); return;
   }
   if(v && (m==='aldeia'||m==='cidade')){ construir(G,HUMANO,m,v.dataset.v); U.modo=null; render(); return; }
   if(e && m==='estrada'){ construir(G,HUMANO,'estrada',e.dataset.e); U.modo=null; render(); return; }
-  if(e && m==='estrada-gratis'){ construir(G,HUMANO,'estrada',e.dataset.e,{gratis:true}); U.gratis--; if(U.gratis<=0||!lugaresEstrada(G,HUMANO).length){ U.modo=null; U.gratis=0; } render(); return; }
+  if(e && m==='estrada-gratis'){ construir(G,HUMANO,'estrada',e.dataset.e,{gratis:true}); U.gratis--; if(U.gratis<=0||!(lugaresEstrada(G,HUMANO).length+lugaresNavio(G,HUMANO).length)){ U.modo=null; U.gratis=0; } render(); return; }
   if(t && m==='ladrao'){
     const id=+t.dataset.t; U.modo=null; moverLadrao(G,HUMANO,id); render();
     await sleep(700);
@@ -461,7 +496,7 @@ document.addEventListener('click', async ev=>{
     case 'menu': if(G) abrirMenu(); else abrirInicio(); break;
     case 'fechar': if(U.janela==='comercio') U.troca=null; fechar(); break;
     case 'novo-jogo': abrirInicio(); break;
-    case 'revanche': iniciar(G.mapa.formato,G.mapa.seed); break;
+    case 'revanche': iniciar(G.mapa.formato,G.mapa.seed,G.usaNavios); break;
     case 'expandir': { const j=+d.j; U.abertos.has(j)?U.abertos.delete(j):U.abertos.add(j); renderLateral(); break; }
     case 'rolar':
       if(!minhaVez()||G.rolou||U.ocupado) return;
@@ -474,12 +509,12 @@ document.addEventListener('click', async ev=>{
       if(!podeConstruir(t)) return;
       if(t==='carta'){ const c=comprarCarta(G,HUMANO); toast(`Você comprou: ${DEV_INFO[c].nome}`,'ok'); render(); return; }
       U.modo=t; render(); break; }
-    case 'cancelar': if(['aldeia','cidade','estrada'].includes(U.modo)){ U.modo=null; render(); } break;
+    case 'cancelar': if(['aldeia','cidade','estrada','navio'].includes(U.modo)){ U.modo=null; render(); } break;
     case 'pular-gratis': U.modo=null; U.gratis=0; render(); break;
     case 'jogar-dev': {
       const t=d.t; if(!podeJogarDev(G,HUMANO,t)||U.ocupado||U.modo) return;
       if(t==='cavaleiro'){ jogarCavaleiroInicio(G,HUMANO); U.ocupado=true; render(); await moverNuvem(G,HUMANO,IO); U.ocupado=false; render(); }
-      else if(t==='estradas'){ gastarDev(G,HUMANO,'estradas'); U.gratis=Math.min(2,restam(G,HUMANO,'estrada')); U.modo= U.gratis&&lugaresEstrada(G,HUMANO).length ? 'estrada-gratis' : null; render(); }
+      else if(t==='estradas'){ gastarDev(G,HUMANO,'estradas'); U.gratis=Math.min(2,restam(G,HUMANO,'estrada')+restam(G,HUMANO,'navio')); U.modo= U.gratis&&(lugaresEstrada(G,HUMANO).length+lugaresNavio(G,HUMANO).length) ? 'estrada-gratis' : null; render(); }
       else abrirEscolhaRec(t);
       break; }
     case 'esc': { const r=d.r, n=U.janela==='fartura'?2:1; if(n===1) U.esc=[r]; else if(U.esc.length<2) U.esc.push(r); renderEscolhaRec(); break; }
@@ -502,15 +537,16 @@ document.addEventListener('click', async ev=>{
     case 'vitima': { const f=U.vit; fechar(); f(+d.k); break; }
     case 'o-sim': { const O=U.ofe; fechar(); O.res('aceita'); break; }
     case 'o-nao': { const O=U.ofe; fechar(); O.res('recusa'); break; }
-    case 'i-forma': U.ini.formato=d.f; abrirInicio(); break;
+    case 'i-forma': U.ini.formato=d.f; U.ini.navios=null; abrirInicio(); break;
     case 'i-sortear': U.ini.seed=aleatorio(1679616); abrirInicio(); break;
     case 'i-usar': { const s=seedDe($('i-cod').value); if(s!==null){ U.ini.seed=s; abrirInicio(); } else toast('Código inválido'); break; }
     case 'i-ritmo': U.ini.ritmo=+d.v; abrirInicio(); break;
-    case 'i-jogar': iniciar(U.ini.formato,U.ini.seed); break;
+    case 'i-jogar': iniciar(U.ini.formato,U.ini.seed,U.ini.navios); break;
+    case 'i-navios': U.ini.navios = d.v==='1'; abrirInicio(); break;
   }
 });
 document.addEventListener('keydown', ev=>{
-  if(ev.key==='Escape'){ if(['aldeia','cidade','estrada'].includes(U.modo)){ U.modo=null; render(); } else if(['comercio','menu'].includes(U.janela)){ fechar(); } }
+  if(ev.key==='Escape'){ if(['aldeia','cidade','estrada','navio'].includes(U.modo)){ U.modo=null; render(); } else if(['comercio','menu'].includes(U.janela)){ fechar(); } }
   if(ev.key===' ' && !U.janela && minhaVez() && !G.rolou && !U.ocupado && !U.modo){ ev.preventDefault(); document.querySelector('[data-acao="rolar"]')?.click(); }
 });
 

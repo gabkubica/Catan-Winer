@@ -2,6 +2,10 @@
 
 Jogo de tabuleiro de colonizar uma ilha (regras clássicas: recursos, troca, ladrão, cartas de desenvolvimento, maior estrada e maior exército), contra 3 bots, na estética Winer.
 
+Nos mapas com mar há **navios** (da expansão Navegantes): custam 1 madeira e 1 lã, vão pelo mar saindo de uma aldeia no litoral ou de outro navio, e contam na maior estrada. Em mapas com várias ilhas, a primeira aldeia em cada ilha nova vale +1 ponto.
+
+11 formatos de ilha: Clássico, Serra, Lua crescente, Estrela, Atol, Rio, Duas ilhas, Ampulheta, Arquipélago e dois sorteados do zero (Continente surpresa e Ilhas surpresa). Cada ilha tem um código para repetir.
+
 ## Jogar
 
 Abra `jogo/index.html` no navegador (Chrome, Edge ou Firefox no PC). Não precisa instalar nada.
@@ -13,7 +17,7 @@ Abra `jogo/index.html` no navegador (Chrome, Edge ou Firefox no PC). Não precis
 | `jogo/` | o jogo |
 | `jogo/js/mapa.js` | formatos de ilha e gerador de mapas com código (ex.: `TRR-0427`) |
 | `jogo/js/regras.js` | regras clássicas e dados de verdade (sorteio criptográfico, dois d6 independentes) |
-| `jogo/js/bots.js` | os bots: Sommelier, Mercadora e Desbravador |
+| `jogo/js/bots.js` | os bots: Sommelier, Mercadora e Desbravador (ajustados em milhares de partidas simuladas) |
 | `jogo/js/partida.js` | fluxo da partida (fundação, turnos, 7, nuvem de chuva) |
 | `jogo/js/arte.js` | desenhos em SVG (terrenos, peças, cartas, portos) |
 | `jogo/js/ui.js` | interface: tabuleiro, painel lateral, mão, dados 3D, comércio |
