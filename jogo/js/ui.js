@@ -1,0 +1,520 @@
+/* Terroir · interface: tabuleiro, painel lateral, mão, dados 3D, nuvem e janelas */
+'use strict';
+
+const $ = id => document.getElementById(id);
+const HUMANO = 0;
+const R = 60;
+const PESSOAS = [
+  {nome:'Você',        bot:false, cor:'rosa',   av:0},
+  {nome:'Sommelier',   bot:true,  cor:'azul',   av:1, perfil:'sommelier'},
+  {nome:'Mercadora',   bot:true,  cor:'preto',  av:2, perfil:'mercadora'},
+  {nome:'Desbravador', bot:true,  cor:'branco', av:3, perfil:'desbravador'},
+];
+let G = null, IO = null;
+const U = { modo:null, resolve:null, fimTurno:null, origem:null, gratis:0, ocupado:false, abertos:new Set([]),
+            vistos:new Set(), chips:[], realce:null, sombraDe:null, ritmo:700, ultimoRoubo:-1,
+            ini:{formato:'classico', seed: aleatorio(1679616), ritmo:700} };
+const corDe = j => PLAYERS[G.jogadores[j].cor];
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+/* ---------- fundo ---------- */
+(function(){ const Rr=rngSeed(5); let o=''; for(let i=0;i<54;i++) o+=pill(Rr.rr(0,1440),Rr.rr(0,900),Rr.rr(40,110),8,i%3?'#2f5d99':'#3f74b8'); o+=birds(3,180,820,6,'#9dbde4'); $('ondas').innerHTML=o; })();
+$('marca').innerHTML = `<svg viewBox="0 0 36 36" width="34" height="34"><rect x="1" y="1" width="34" height="34" rx="10" fill="#7a1f35" stroke="#221c1e" stroke-width="2"/><path d="${hexPath(18,19,12,3)}" fill="#fffaf2"/><circle cx="18" cy="21" r="5" fill="#e0563b"/><rect x="9" y="22" width="18" height="6" fill="#fffaf2"/></svg>Terroir`;
+
+/* =========================================================
+   TABULEIRO
+   ========================================================= */
+let B = null; // geometria do tabuleiro atual
+function geometria(mapa, Rr){
+  const pts=[];
+  mapa.tiles.forEach(t=>{ const [x,y]=hx(t.q,t.r); pts.push([x-1,y-1.15],[x+1,y+1.15]); });
+  mapa.portos.forEach(p=>{ const [tx,ty]=hx(p.q,p.r), mx=(p.a[0]+p.b[0])/2, my=(p.a[1]+p.b[1])/2, dx=mx-tx, dy=my-ty, L=Math.hypot(dx,dy); pts.push([mx+dx/L*1.22,my+dy/L*1.22]); });
+  const mnx=Math.min(...pts.map(p=>p[0])), mxx=Math.max(...pts.map(p=>p[0])), mny=Math.min(...pts.map(p=>p[1])), mxy=Math.max(...pts.map(p=>p[1]));
+  const pad=.08, W=(mxx-mnx+pad*2)*Rr, H=(mxy-mny+pad*2)*Rr, ox=(-mnx+pad)*Rr, oy=(-mny+pad)*Rr;
+  return {W,H,ox,oy,R:Rr,P:(x,y)=>[ox+x*Rr, oy+y*Rr]};
+}
+function ficha(t,x,y,Rr){
+  const hot=t.num===6||t.num===8, pips=PIPS(t.num), rr=Rr*.28, tc=hot?'#d23a2a':'#221c1e';
+  let o=circ(x,y,rr+Rr*.035,'#221c1e')+circ(x,y,rr,CREAM);
+  o+=`<text x="${f(x)}" y="${f(y+rr*.22)}" text-anchor="middle" class="num" style="font-size:${f(rr*(hot?1.08:.95))}px" fill="${tc}">${t.num}</text>`;
+  for(let k=0;k<pips;k++) o+=circ(x+(k-(pips-1)/2)*rr*.24,y+rr*.6,rr*.08,tc);
+  return o;
+}
+function desenharBase(mapa, Rr, pre='b'){
+  const g=geometria(mapa,Rr), P=g.P, gr=pre+'gr';
+  let defs=grainDef(gr,7), o='';
+  mapa.tiles.forEach(t=>{ const [x,y]=P(...hx(t.q,t.r)); o+=`<path d="${hexPath(x,y,Rr*1.2,Rr*.22)}" fill="#f3e6cc"/>`; });
+  mapa.tiles.forEach(t=>{ const [x,y]=P(...hx(t.q,t.r)); o+=`<path d="${hexPath(x,y,Rr*1.08,Rr*.16)}" fill="#e8d6b0"/>`; });
+  mapa.portos.forEach(p=>o+=desenhaPorto(p,Rr,g.ox,g.oy,mapa));
+  mapa.tiles.forEach(t=>{ const [x,y]=P(...hx(t.q,t.r)), id=`${pre}h${t.id}`;
+    defs+=`<clipPath id="${id}"><path d="${hexPath(x,y,Rr-1.5,Rr*.1)}"/></clipPath>`;
+    o+=`<g clip-path="url(#${id})"><g transform="translate(${f(x-Rr)} ${f(y-Rr)})">${cenaF(t.res,2*Rr,2*Rr,t.id+1)}</g><rect x="${f(x-Rr)}" y="${f(y-Rr)}" width="${f(2*Rr)}" height="${f(2*Rr)}" filter="url(#${gr})"/></g>`; });
+  mapa.tiles.forEach(t=>{ if(!t.num) return; const [x,y]=P(...hx(t.q,t.r)); o+=ficha(t,x,y+Rr*.3,Rr); });
+  return {g, defs, o};
+}
+function montarTabuleiro(){
+  const {g,defs,o}=desenharBase(G.mapa,R,'t');
+  B=g;
+  const s=R*.17;
+  const gotas=[0,1,2,3].map(k=>`<rect class="gota" x="${f(-R*.24+k*R*.16)}" y="${f(-R*.04)}" width="${f(R*.045)}" height="${f(R*.13)}" rx="${f(R*.02)}" fill="#9dbde4" style="animation-delay:${k*.23}s"/>`).join('');
+  const raio=`<path class="raio" d="M${f(R*.05)} ${f(-R*.05)}L${f(-R*.06)} ${f(R*.14)}L${f(R*.03)} ${f(R*.14)}L${f(-R*.05)} ${f(R*.32)}L${f(R*.14)} ${f(R*.08)}L${f(R*.05)} ${f(R*.08)}L${f(R*.12)} ${f(-R*.05)}Z" fill="#efc96e" stroke="#221c1e" stroke-width="2" stroke-linejoin="round"/>`;
+  const nuvem=`<g id="nuvem"><g class="flutua">${gotas}${raio}${cloud(-1.2*s,-R*.2,s,'#221c1e')}${cloud(-1.2*s+R*.03,-R*.215,s*.55,'#3a3033')}</g></g>`;
+  const svg=$('tab');
+  svg.setAttribute('viewBox',`0 0 ${f(g.W)} ${f(g.H)}`);
+  svg.innerHTML=`<defs>${defs}</defs><g id="g-base">${o}</g><g id="g-apaga"></g><g id="g-sombra"></g><g id="g-realce"></g><g id="g-pecas"></g><g id="g-alvos"></g>${nuvem}`;
+  const nv=$('nuvem'); nv.style.transition='none'; posNuvem(); nv.getBoundingClientRect(); nv.style.transition='';
+  U.vistos=new Set(); U.sombraDe=null;
+}
+function centroTile(id){ const t=G.tiles[id]; return B.P(...hx(t.q,t.r)); }
+function posNuvem(){ const [x,y]=centroTile(G.ladrao); $('nuvem').style.transform=`translate(${f(x)}px,${f(y)}px)`; }
+
+function renderTabuleiro(){
+  if(!B) return;
+  const P=B.P;
+  // sombra do terreno com a nuvem
+  if(U.sombraDe!==G.ladrao || !$('g-sombra').innerHTML){
+    const [x,y]=centroTile(G.ladrao), clip=`th${G.ladrao}`;
+    let riscos=''; for(let i=-4;i<=4;i++) riscos+=`<path d="M${f(x+i*R*.28-R*.4)} ${f(y-R)}L${f(x+i*R*.28+R*.15)} ${f(y+R)}" stroke="#9dbde4" stroke-width="2" stroke-opacity=".35"/>`;
+    $('g-sombra').innerHTML=`<g class="sombra" clip-path="url(#${clip})"><rect x="${f(x-R)}" y="${f(y-R)}" width="${f(2*R)}" height="${f(2*R)}" fill="#120e10" opacity=".66"/>${riscos}</g>`;
+    U.sombraDe=G.ladrao;
+  }
+  posNuvem();
+  // realce da rolagem
+  let ap='', re='';
+  if(U.realce && Date.now()-U.realce.t0<2400){
+    const dl=`animation-delay:-${Date.now()-U.realce.t0}ms`;
+    G.tiles.forEach(t=>{ const [x,y]=P(...hx(t.q,t.r));
+      if(t.num===U.realce.s && t.id!==G.ladrao) re+=`<path d="${hexPath(x,y,R-5,R*.1)}" fill="none" stroke="#fffaf2" stroke-width="${f(R*.1)}" class="realce" style="${dl}"/>`;
+      else ap+=`<path d="${hexPath(x,y,R-1.5,R*.1)}" fill="#120e10" class="apaga" style="${dl}"/>`; });
+  }
+  $('g-apaga').innerHTML=ap; $('g-realce').innerHTML=re;
+  // peças
+  let pe='';
+  Object.entries(G.estr).forEach(([ek,j])=>{ const e=G.E.get(ek), a=G.V.get(e.a), b=G.V.get(e.b), c=corDe(j);
+    const A=P(a.x+(b.x-a.x)*.17,a.y+(b.y-a.y)*.17), Bp=P(b.x+(a.x-b.x)*.17,b.y+(a.y-b.y)*.17);
+    const novo=!U.vistos.has('e'+ek); U.vistos.add('e'+ek);
+    pe+=`<g class="${novo?'novo':''}"><path d="M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}" stroke="${c.traco}" stroke-width="${f(R*.2)}" stroke-linecap="round"/><path d="M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}" stroke="${c.cor}" stroke-width="${f(R*.12)}" stroke-linecap="round"/></g>`; });
+  Object.entries(G.edif).forEach(([vk,e])=>{ const v=G.V.get(vk), [x,y]=P(v.x,v.y), id='v'+vk+e.tipo; const novo=!U.vistos.has(id); U.vistos.add(id);
+    pe+=`<g class="${novo?'novo':''}">${predioV2(x,y,G.jogadores[e.j].cor,e.tipo,R)}</g>`; });
+  $('g-pecas').innerHTML=pe;
+  // alvos clicáveis
+  let al='';
+  const m=U.modo;
+  if(m==='aldeia'||m==='fund-aldeia') lugaresAldeia(G,HUMANO,m==='fund-aldeia').forEach(vk=>{ const v=G.V.get(vk),[x,y]=P(v.x,v.y); al+=`<g class="alvo-v" data-v="${vk}"><circle cx="${f(x)}" cy="${f(y)}" r="20" fill="transparent"/><circle class="anel" cx="${f(x)}" cy="${f(y)}" r="10" fill="#fffaf2" stroke="#221c1e" stroke-width="2.5"/><circle cx="${f(x)}" cy="${f(y)}" r="3.5" fill="#e0457b"/></g>`; });
+  if(m==='cidade') lugaresCidade(G,HUMANO).forEach(vk=>{ const v=G.V.get(vk),[x,y]=P(v.x,v.y); al+=`<g class="alvo-v" data-v="${vk}"><circle cx="${f(x)}" cy="${f(y)}" r="22" fill="transparent"/><circle class="anel" cx="${f(x)}" cy="${f(y)}" r="19" fill="none" stroke="#fffaf2" stroke-width="3.5" stroke-dasharray="5 4"/></g>`; });
+  if(m==='estrada'||m==='fund-estrada'||m==='estrada-gratis') lugaresEstrada(G,HUMANO,m==='fund-estrada'?U.origem:null).forEach(ek=>{ const e=G.E.get(ek), a=G.V.get(e.a), b=G.V.get(e.b);
+    const A=P(a.x+(b.x-a.x)*.2,a.y+(b.y-a.y)*.2), Bp=P(b.x+(a.x-b.x)*.2,b.y+(a.y-b.y)*.2), d=`M${f(A[0])} ${f(A[1])}L${f(Bp[0])} ${f(Bp[1])}`;
+    al+=`<g class="alvo-e" data-e="${ek}"><path d="${d}" stroke="transparent" stroke-width="24"/><path class="tr" d="${d}" stroke="#fffaf2" stroke-opacity=".75" stroke-width="9" stroke-linecap="round" stroke-dasharray="1 13"/></g>`; });
+  if(m==='ladrao') G.tiles.forEach(t=>{ if(t.id===G.ladrao) return; const [x,y]=P(...hx(t.q,t.r)); al+=`<g class="alvo-t" data-t="${t.id}"><path d="${hexPath(x,y,R-6,R*.1)}" fill="#fffaf2" fill-opacity=".06" stroke="#fffaf2" stroke-width="3" stroke-dasharray="7 6"/></g>`; });
+  $('g-alvos').innerHTML=al;
+}
+
+/* =========================================================
+   DADOS 3D
+   ========================================================= */
+const PIP_POS={1:[[50,50]],2:[[28,28],[72,72]],3:[[27,27],[50,50],[73,73]],4:[[28,28],[72,28],[28,72],[72,72]],5:[[27,27],[73,27],[50,50],[27,73],[73,73]],6:[[28,25],[72,25],[28,50],[72,50],[28,75],[72,75]]};
+const FACE_T={1:'translateZ(var(--h))',6:'rotateY(180deg) translateZ(var(--h))',2:'rotateY(90deg) translateZ(var(--h))',5:'rotateY(-90deg) translateZ(var(--h))',3:'rotateX(90deg) translateZ(var(--h))',4:'rotateX(-90deg) translateZ(var(--h))'};
+const BASE_ROT={1:[0,0],2:[0,-90],3:[-90,0],4:[90,0],5:[0,90],6:[0,180]};
+function faceSVG(n){ return `<svg viewBox="0 0 100 100">${PIP_POS[n].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${n===1?13:9.5}" fill="${n===1?'#d23a2a':'#221c1e'}"/>`).join('')}</svg>`; }
+function dado3dHTML(s){ return `<div class="dado3d" style="--s:${s}px;--h:${s/2}px"><div class="cubo">${[1,2,3,4,5,6].map(n=>`<div class="face" style="transform:${FACE_T[n]}">${faceSVG(n)}</div>`).join('')}</div></div>`; }
+function orientar(cubo,v,giros){
+  const [bx,by]=BASE_ROT[v], rz=(Math.random()*30-15);
+  cubo.style.transform=`rotateZ(${f(rz)}deg) rotateX(${bx+360*giros[0]}deg) rotateY(${by+360*giros[1]}deg)`;
+}
+async function animarDados(d1,d2){
+  const palco=$('palco');
+  palco.classList.remove('sai');
+  palco.innerHTML=`<div class="par"><div class="lanca a">${dado3dHTML(84)}</div><div class="lanca b">${dado3dHTML(84)}</div><div class="res" id="res-dados">${d1+d2}</div></div>`;
+  const cubos=palco.querySelectorAll('.cubo');
+  cubos.forEach(c=>{ c.style.transform=`rotateZ(${Math.random()*360}deg) rotateX(${Math.random()*360}deg) rotateY(${Math.random()*360}deg)`; });
+  palco.getBoundingClientRect();
+  cubos.forEach((c,i)=>{ c.classList.add('voa'); orientar(c,[d1,d2][i],[2+(Math.random()*2|0), 2+(Math.random()*2|0)]); });
+  await sleep(1300);
+  $('res-dados').classList.add('v');
+  await sleep(U.ritmo>500?850:550);
+  palco.classList.add('sai');
+  await sleep(430);
+  palco.innerHTML=''; palco.classList.remove('sai');
+}
+function dadoChato(n,s=34){ const P=PIP_POS[n]; return `<svg viewBox="-3 -3 106 112" width="${s}" height="${s*1.06}"><rect y="6" width="100" height="100" rx="22" fill="#221c1e"/><rect width="100" height="100" rx="22" fill="#fffaf2" stroke="#221c1e" stroke-width="5"/>${P.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="${n===1?13:9.5}" fill="${n===1?'#d23a2a':'#221c1e'}"/>`).join('')}</svg>`; }
+
+/* =========================================================
+   PAINEL LATERAL
+   ========================================================= */
+const icoCartas = `<svg width="16" height="16" viewBox="0 0 16 16"><rect x="4.5" y="1.5" width="9" height="12" rx="2" fill="#fffaf2" stroke="#221c1e" stroke-width="1.6"/><rect x="2" y="3" width="9" height="12" rx="2" fill="#e0563b" stroke="#221c1e" stroke-width="1.6"/></svg>`;
+const icoDev = `<svg width="16" height="16" viewBox="0 0 16 16"><rect x="3" y="1.5" width="10" height="13" rx="2" fill="#7a1f35" stroke="#221c1e" stroke-width="1.6"/>${star(8,8,3.6,'#fffaf2')}</svg>`;
+const icoEspada = `<svg width="13" height="13" viewBox="0 0 13 13"><path d="M2 11 9.5 3.5M8 2h3v3M3.5 7.5l2 2" stroke="#221c1e" stroke-width="1.9" fill="none" stroke-linecap="round"/></svg>`;
+const icoEstrada = `<svg width="14" height="13" viewBox="0 0 14 13"><path d="M2 10.5 12 2.5" stroke="#221c1e" stroke-width="4" stroke-linecap="round"/></svg>`;
+
+function renderLateral(){
+  $('rodada').innerHTML = G.fase==='fundacao' ? '<b>Fundação</b>' : `<b title="Ilha ${G.mapa.codigo}">Rodada ${G.rodada}</b>`;
+  $('banco').innerHTML = RECURSOS.map(r=>`<span title="${RES[r].nome} no banco">${iconeV2(r,14)}${G.banco[r]}</span>`).join('')+`<span title="Cartas de desenvolvimento">${icoDev}${G.baralho.length}</span>`;
+  const agora=Date.now(); U.chips=U.chips.filter(c=>agora-c.t0<2600);
+  $('jogs').innerHTML = G.ordem.map(j=>{
+    const p=G.jogadores[j], c=corDe(j), eu=j===HUMANO, vez=G.vez===j && G.fase!=='fim';
+    const pts=pontos(G,j,!eu), perf=p.bot?(PERFIS[p.perfil]||{}).estilo:'você';
+    const chips=[]; if(G.maiorEstrada===j) chips.push(`<span class="chip ouro">${icoEstrada}Maior estrada</span>`); if(G.maiorExercito===j) chips.push(`<span class="chip ouro">${icoEspada}Maior exército</span>`);
+    chips.push(`<span class="chip" title="Cavaleiros jogados">${icoEspada}${p.cavaleiros}</span>`, `<span class="chip" title="Maior trecho de estrada">${icoEstrada}${(G.comprimentos||[])[j]||0}</span>`);
+    const prod=Bot.producao(G,j), nums=[...new Set(Object.entries(G.edif).filter(([,e])=>e.j===j).flatMap(([vk])=>G.V.get(vk).tiles.map(id=>G.tiles[id].num).filter(Boolean)))].sort((a,b)=>a-b);
+    const portos=portosDe(G,j);
+    const det=`<div class="det">
+      <div class="lin"><span class="rot">Produz no</span>${nums.length?nums.map(n=>`<span class="fn ${n===6||n===8?'q':''}">${n}</span>`).join(''):'—'}</div>
+      <div class="lin"><span class="rot">Recursos</span>${RECURSOS.filter(r=>prod[r]).map(r=>`<span class="chip">${iconeV2(r,14)}${prod[r]}</span>`).join('')||'—'}</div>
+      <div class="lin"><span class="rot">Portos</span>${portos.length?portos.map(t=>`<span class="chip">${t==='3:1'?'3:1':iconeV2(t,14)+'2:1'}</span>`).join(''):'nenhum'}</div>
+      <div class="lin"><span class="rot">Peças</span><span class="chip">${restam(G,j,'estrada')} estradas</span><span class="chip">${restam(G,j,'aldeia')} aldeias</span><span class="chip">${restam(G,j,'cidade')} cidades</span></div></div>`;
+    const ch=U.chips.filter(x=>x.j===j).map(x=>`<div class="ganhou ${x.cls||''}" style="animation-delay:-${agora-x.t0}ms">${x.html}</div>`).join('');
+    return `<div class="jog ${vez?'vez':''} ${U.abertos.has(j)?'aberto':''}" data-acao="expandir" data-j="${j}">${ch}
+      <div class="l1"><span class="cor" style="background:${c.cor}"></span>${avatarV2(p.cor,38,p.av)}
+        <div class="nm"><b>${p.nome}</b><small>${vez?'<i>● jogando</i> · ':''}${perf}</small></div>
+        <div class="ct"><div class="cnt" title="Cartas na mão">${icoCartas}<b>${total(p.mao)}</b></div><div class="cnt" title="Cartas de desenvolvimento">${icoDev}<b>${p.dev.length}</b></div></div>
+        <div class="pts" title="Pontos">${pts}</div></div>
+      <div class="l2">${chips.join('')}<span class="chip" style="margin-left:auto">${U.abertos.has(j)?'menos ▴':'mais ▾'}</span></div>${det}</div>`;
+  }).join('');
+  // registro
+  const lg=$('log'), noFim=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-30;
+  lg.innerHTML = G.log.slice(-80).map(e=>{ const c=e.j!==null?corDe(e.j).cor:'#7d7174'; const nome=e.j!==null?G.jogadores[e.j].nome:''; const t=nome&&e.txt.startsWith(nome)?`<b>${nome}</b>${e.txt.slice(nome.length)}`:e.txt; return `<div><span class="c" style="background:${c}"></span>${t}</div>`; }).join('');
+  if(noFim) lg.scrollTop=lg.scrollHeight;
+}
+function chip(j,html,cls=''){ U.chips.push({j,html,cls,t0:Date.now()}); }
+
+/* =========================================================
+   BASE: mão, cartas de desenvolvimento, construir, dados
+   ========================================================= */
+const minhaVez = () => G && G.fase==='jogo' && G.vez===HUMANO && G.vencedor===null;
+const podeAgir = () => minhaVez() && G.rolou && !U.ocupado && !U.modo;
+function podeConstruir(t){
+  if(!podeAgir()) return false;
+  const m=G.jogadores[HUMANO].mao;
+  if(!temRec(m,CUSTO[t])) return false;
+  if(t==='carta') return G.baralho.length>0;
+  if(t==='estrada') return lugaresEstrada(G,HUMANO).length>0;
+  if(t==='aldeia') return lugaresAldeia(G,HUMANO).length>0;
+  if(t==='cidade') return lugaresCidade(G,HUMANO).length>0;
+}
+function renderBase(){
+  const P=G.jogadores[HUMANO], m=P.mao;
+  const mao = RECURSOS.map(r=>`<button class="cr ${m[r]?'':'zero'} ${U.pula&&U.pula.has(r)?'pula':''}" data-acao="carta-res" data-r="${r}" title="${RES[r].nome}: clique para trocar">${cartaV2(r,62,88,m[r])}</button>`).join('');
+  const tipos=['cavaleiro','estradas','fartura','monopolio','ponto'];
+  const devs = tipos.map(t=>{ const cs=P.dev.filter(d=>d.tipo===t); if(!cs.length) return ''; const pode=podeJogarDev(G,HUMANO,t)&&!U.ocupado&&!U.modo&&G.vencedor===null; const nova=cs.every(d=>d.turno===G.turno)&&t!=='ponto';
+    return `<button class="dv ${t==='ponto'?'ponto':''} ${pode?'pode':''} ${nova?'nova':''}" data-acao="jogar-dev" data-t="${t}" title="${DEV_INFO[t].nome}: ${DEV_INFO[t].desc}">${devIcone(t)}${DEV_INFO[t].nome}${cs.length>1?`<span class="q">${cs.length}</span>`:''}</button>`; }).join('');
+  const BTS=[['estrada','Estrada'],['aldeia','Aldeia'],['cidade','Cidade'],['carta','Carta']];
+  const cons = BTS.map(([t,n])=>{ const ok=podeConstruir(t); const rest = t==='carta'?`${G.baralho.length} no monte`:`restam ${restam(G,HUMANO,t)}`;
+    return `<button class="cb ${U.modo===t?'sel':''}" data-acao="construir" data-t="${t}" ${ok||U.modo===t?'':'disabled'}>${pecaIcone(t,P.cor,34)}<b>${n}</b><span class="custo">${RECURSOS.flatMap(r=>Array(CUSTO[t][r]||0).fill(r)).map(r=>iconeV2(r,13)).join('')}</span><small>${rest}</small></button>`; }).join('');
+  const d=G.dados||G.ultimosDados;
+  const bandeja=`<div class="peca bandeja">${d?dadoChato(d[0])+dadoChato(d[1])+`<span class="soma">${d[0]+d[1]}</span>`:dadoChato(1)+dadoChato(1)+'<span class="soma">–</span>'}</div>`;
+  let bts='';
+  if(minhaVez() && !G.rolou) bts=`<button class="bt sol grande" data-acao="rolar" ${U.ocupado||U.modo?'disabled':''}>Rolar dados</button>`;
+  else bts=`<div style="display:flex;gap:6px"><button class="bt" style="flex:1;padding:9px 8px" data-acao="comercio" ${podeAgir()?'':'disabled'}>Comércio</button><button class="bt vinho" style="flex:1;padding:9px 8px" data-acao="passar" ${podeAgir()?'':'disabled'}>Passar</button></div>`;
+  $('base').innerHTML = `<div class="mao">${mao}</div>${devs?`<div class="devs">${devs}</div>`:''}<div class="sp"></div><div class="construir">${cons}</div><div class="acoes">${bandeja}${bts}</div>`;
+}
+function devIcone(t){
+  const s=30;
+  if(t==='cavaleiro') return `<svg width="${s}" height="${s}" viewBox="0 0 30 30"><path d="M6 24 21 9M18 6h6v6M9 15l6 6" stroke="#fffaf2" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
+  if(t==='ponto') return `<svg width="${s}" height="${s}" viewBox="0 0 30 30">${star(15,15,11,'#fffaf2')}</svg>`;
+  if(t==='estradas') return `<svg width="${s}" height="${s}" viewBox="0 0 30 30"><path d="M5 22 13 14M15 18 25 8" stroke="#fffaf2" stroke-width="4.5" stroke-linecap="round"/></svg>`;
+  if(t==='fartura') return `<svg width="${s}" height="${s}" viewBox="0 0 30 30">${stalk(10,27,22,'#fffaf2')}${stalk(20,27,22,'#fffaf2')}</svg>`;
+  return `<svg width="${s}" height="${s}" viewBox="0 0 30 30"><circle cx="15" cy="15" r="10" fill="none" stroke="#fffaf2" stroke-width="3"/><circle cx="15" cy="15" r="4" fill="#fffaf2"/></svg>`;
+}
+
+/* aviso do topo */
+function renderAviso(){
+  const a=$('aviso'), j=G.vez, c=corDe(j).cor;
+  let txt='', bt='', pulsa=false;
+  if(G.fase==='fim'){ txt=`${G.jogadores[G.vencedor].nome} venceu!`; bt=`<button class="bt peq sol" data-acao="novo-jogo">Nova partida</button>`; }
+  else if(j!==HUMANO){ txt=`${G.jogadores[j].nome} está jogando…`; pulsa=true; }
+  else if(U.modo==='fund-aldeia') txt='Escolha onde fundar sua aldeia';
+  else if(U.modo==='fund-estrada') txt='Agora uma estrada saindo dela';
+  else if(U.modo==='ladrao') txt='Escolha para onde vai a nuvem de chuva';
+  else if(U.modo==='estrada-gratis'){ txt=`Estrada grátis · faltam ${U.gratis}`; bt=`<button class="bt peq" data-acao="pular-gratis">Pular</button>`; }
+  else if(U.modo){ txt=`Escolha onde construir: ${U.modo==='aldeia'?'aldeia':U.modo==='cidade'?'cidade (sobre uma aldeia sua)':'estrada'}`; bt=`<button class="bt peq" data-acao="cancelar">Cancelar</button>`; }
+  else if(G.fase==='fundacao') txt='Sua vez de fundar';
+  else if(!G.rolou) txt='Sua vez: role os dados';
+  else txt='Sua vez: construa, troque ou passe a vez';
+  a.className='aviso peca'+(pulsa?' pulsa':'');
+  a.innerHTML=`<span class="pt" style="background:${c}"></span>${txt}${bt}`;
+}
+
+let ultimoRender=0;
+function render(){
+  if(!G) return;
+  renderTabuleiro(); renderLateral(); renderBase(); renderAviso();
+  // avisos de roubo
+  const r=G.ultimoRoubo;
+  if(r && r.t!==U.ultimoRoubo){ U.ultimoRoubo=r.t;
+    if(r.v===HUMANO) toast(`${G.jogadores[r.j].nome} roubou sua carta de ${RES[r.r].nome}`, 'nao');
+    else if(r.j===HUMANO) toast(`Você roubou 1 ${RES[r.r].nome} de ${G.jogadores[r.v].nome}`, 'ok');
+    chip(r.j,`+1 ${icoCartas}`); chip(r.v,`−1 ${icoCartas}`,'perdeu'); renderLateral(); }
+  if(G.vencedor!==null && U.fimTurno){ const f=U.fimTurno; U.fimTurno=null; f(); }
+}
+function toast(txt,tipo=''){ const d=document.createElement('div'); d.className='toast peca'; if(tipo==='nao') d.style.background='#f8dcd3'; if(tipo==='ok') d.style.background='#d7eddf'; d.textContent=txt; document.body.appendChild(d); setTimeout(()=>d.remove(),2900); }
+
+function mostrarProducao(s,ganhos){
+  if(s) U.realce={s,t0:Date.now()};
+  ganhos.forEach((g,j)=>{ const t=total(g); if(!t) return; chip(j, '+'+RECURSOS.flatMap(r=>Array(g[r]).fill(r)).map(r=>iconeV2(r,14)).join('')); });
+  const meu=ganhos[HUMANO]; if(meu && total(meu)){ U.pula=new Set(RECURSOS.filter(r=>meu[r])); setTimeout(()=>{ U.pula=null; },1300); }
+  render();
+  setTimeout(()=>{ if(G) renderTabuleiro(); }, 2500);
+}
+
+/* =========================================================
+   JANELAS
+   ========================================================= */
+function abrir(html){ $('modal').innerHTML=`<div class="veu">${html}</div>`; }
+function fechar(){ $('modal').innerHTML=''; U.janela=null; }
+
+/* ---- comércio (banco + jogadores no mesmo lugar) ---- */
+function abrirComercio(r){
+  if(!podeAgir()){ toast(minhaVez()?(G.rolou?'Termine a ação atual primeiro':'Role os dados antes de trocar'):'Você só troca na sua vez'); return; }
+  if(!U.troca) U.troca={dar:vazio(),rec:vazio(),resps:null};
+  if(r && G.jogadores[HUMANO].mao[r]>U.troca.dar[r]){ U.troca.dar[r]++; U.troca.rec[r]=0; U.troca.resps=null; }
+  U.janela='comercio'; renderComercio();
+}
+function renderComercio(){
+  const T=U.troca, m=G.jogadores[HUMANO].mao;
+  const cel=(r,lado)=>{ const n=T[lado][r], tx=taxa(G,HUMANO,r);
+    const mais = lado==='dar' ? n<m[r] : true;
+    return `<div class="rec ${n?'on':''}">${lado==='dar'?`<span class="tx ${tx<4?'porto':''}">${tx}:1</span>`:''}${iconeV2(r,34)}
+      <div class="stp"><button data-acao="t-menos" data-l="${lado}" data-r="${r}" ${n?'':'disabled'}>−</button><b>${n}</b><button data-acao="t-mais" data-l="${lado}" data-r="${r}" ${mais?'':'disabled'}>+</button></div>
+      <div class="tem">${lado==='dar'?`você tem ${m[r]}`:`banco: ${G.banco[r]}`}</div></div>`; };
+  const okBanco=validaTrocaBanco(G,HUMANO,T.dar,T.rec);
+  const okProp=total(T.dar)>0 && total(T.rec)>0 && temRec(m,T.dar);
+  const of=o=>`<span class="of">${RECURSOS.flatMap(r=>Array(o[r]||0).fill(r)).map(r=>iconeV2(r,20)).join('')}</span>`;
+  let resps='';
+  if(T.resps){ resps=`<div class="resps">${T.resps.map(x=>{ const p=G.jogadores[x.k];
+    let st='', ac='';
+    if(x.r===null) st=`<span class="tag pens">pensando…</span>`;
+    else if(x.r.tipo==='aceita'){ st=`<span class="tag sim">✓ Aceita</span>`; ac=`<button class="bt ok peq" data-acao="t-fechar" data-k="${x.k}">Trocar</button>`; }
+    else if(x.r.tipo==='recusa') st=`<span class="tag nao">✕ Recusa</span>`;
+    else { const pode=temRec(m,x.r.rec); st=`<span class="tag cp">↺ Contraproposta</span><span>te dá</span>${of(x.r.dar)}<span>por</span>${of(x.r.rec)}`; ac=`<button class="bt peq" data-acao="t-fechar" data-k="${x.k}" ${pode?'':'disabled'}>Aceitar</button>`; }
+    return `<div class="resp">${avatarV2(p.cor,34,p.av)}<b>${p.nome}</b><div class="st">${st}</div>${ac}</div>`; }).join('')}</div>`; }
+  abrir(`<div class="modal" style="max-width:760px">
+    <div class="cab"><h2>Comércio</h2><button class="bt ic x" data-acao="fechar">✕</button></div>
+    <div class="lados">
+      <div class="lado"><div class="rot"><span>Você dá</span><span>taxa do banco em cada carta</span></div><div class="recs">${RECURSOS.map(r=>cel(r,'dar')).join('')}</div></div>
+      <div class="lado"><div class="rot"><span>Você recebe</span></div><div class="recs">${RECURSOS.map(r=>cel(r,'rec')).join('')}</div></div>
+    </div>${resps}
+    <div class="botoes"><button class="bt" data-acao="t-limpar">Limpar</button><button class="bt ok" data-acao="t-banco" ${okBanco?'':'disabled'}>Trocar com o banco</button><button class="bt sol" data-acao="t-propor" ${okProp?'':'disabled'}>Propor aos jogadores</button></div></div>`);
+}
+async function proporTroca(){
+  const T=U.troca, dar={...T.dar}, rec={...T.rec}, id=Symbol();
+  T.id=id;
+  T.resps=G.ordem.filter(k=>k!==HUMANO).map(k=>({k,r:null}));
+  renderComercio();
+  await Promise.all(T.resps.map(async x=>{ await sleep(350+Math.random()*900); if(U.troca!==T||T.id!==id) return; x.r=Bot.responder(G,x.k,HUMANO,rec,dar); x.dar=dar; x.rec=rec; if(U.janela==='comercio') renderComercio(); }));
+}
+function fecharTroca(k){
+  const T=U.troca, x=T.resps.find(z=>z.k===k); if(!x||!x.r) return;
+  let daH, daB;
+  if(x.r.tipo==='aceita'){ daH=x.dar; daB=x.rec; } else { daH=x.r.rec; daB=x.r.dar; }
+  if(!temRec(G.jogadores[HUMANO].mao,daH) || !temRec(G.jogadores[k].mao,daB)){ toast('Essa troca não é mais possível'); return; }
+  trocarJogadores(G,HUMANO,k,daH,daB);
+  U.troca=null; fechar(); toast(`Troca feita com ${G.jogadores[k].nome}`,'ok');
+  chip(HUMANO,'troca'); render();
+}
+
+/* ---- descarte (7) ---- */
+function abrirDescarte(n,res){
+  U.desc={sel:vazio(),n,res}; U.janela='descarte'; renderDescarte();
+}
+function renderDescarte(){
+  const D=U.desc, m=G.jogadores[HUMANO].mao, t=total(D.sel);
+  abrir(`<div class="modal" style="max-width:640px"><div class="cab"><h2>Descarte ${D.n} cartas</h2></div>
+    <p>Saiu 7 e você tem mais de 7 cartas. Escolha quais devolver ao banco.</p>
+    <div class="recs">${RECURSOS.map(r=>`<div class="rec ${D.sel[r]?'on':''}">${iconeV2(r,34)}<div class="stp"><button data-acao="d-menos" data-r="${r}" ${D.sel[r]?'':'disabled'}>−</button><b>${D.sel[r]}</b><button data-acao="d-mais" data-r="${r}" ${D.sel[r]<m[r]&&t<D.n?'':'disabled'}>+</button></div><div class="tem">tem ${m[r]}</div></div>`).join('')}</div>
+    <div class="botoes"><span class="rot" style="margin-right:auto;align-self:center">${t} de ${D.n}</span><button class="bt vinho" data-acao="d-ok" ${t===D.n?'':'disabled'}>Descartar</button></div></div>`);
+}
+
+/* ---- escolha de vítima ---- */
+function abrirVitima(vs,res){
+  U.janela='vitima'; U.vit=res;
+  abrir(`<div class="modal" style="max-width:560px"><div class="cab"><h2>De quem roubar?</h2></div><p>Você pega 1 carta aleatória da mão da pessoa.</p>
+    <div class="escolhas">${vs.map(k=>{ const p=G.jogadores[k]; return `<button class="escolha" data-acao="vitima" data-k="${k}">${avatarV2(p.cor,48,p.av)}${p.nome}<span class="rot">${total(p.mao)} cartas</span></button>`; }).join('')}</div></div>`);
+}
+
+/* ---- fartura / monopólio ---- */
+function abrirEscolhaRec(tipo){
+  U.janela=tipo; U.esc=[];
+  renderEscolhaRec();
+}
+function renderEscolhaRec(){
+  const tipo=U.janela, n=tipo==='fartura'?2:1;
+  abrir(`<div class="modal" style="max-width:600px"><div class="cab"><h2>${DEV_INFO[tipo].nome}</h2><button class="bt ic x" data-acao="fechar-esc">✕</button></div>
+    <p>${tipo==='fartura'?'Escolha 2 recursos do banco (podem ser iguais).':'Escolha um recurso: todo mundo te entrega o que tiver dele.'}</p>
+    <div class="escolhas">${RECURSOS.map(r=>`<button class="escolha ${U.esc.includes(r)?'on':''}" data-acao="esc" data-r="${r}" ${tipo==='fartura'&&!G.banco[r]?'disabled':''}>${iconeV2(r,40)}${RES[r].nome}${tipo==='fartura'?`<span class="rot">${U.esc.filter(x=>x===r).length||''}</span>`:''}</button>`).join('')}</div>
+    <div class="botoes"><button class="bt" data-acao="esc-limpar">Limpar</button><button class="bt vinho" data-acao="esc-ok" ${U.esc.length===n?'':'disabled'}>Confirmar</button></div></div>`);
+}
+
+/* ---- oferta de um bot para você ---- */
+function abrirOferta(de,dar,rec,res){
+  U.janela='oferta'; U.ofe={de,dar,rec,res};
+  const p=G.jogadores[de], pode=temRec(G.jogadores[HUMANO].mao,rec);
+  const of=o=>`<span class="of">${RECURSOS.flatMap(r=>Array(o[r]||0).fill(r)).map(r=>iconeV2(r,30)).join('')}</span>`;
+  abrir(`<div class="modal" style="max-width:520px"><div class="cab">${avatarV2(p.cor,48,p.av)}<h2>${p.nome} quer trocar</h2></div>
+    <div class="lado" style="display:flex;align-items:center;justify-content:center;gap:16px;padding:16px"><div style="text-align:center"><div class="rot">Você recebe</div>${of(dar)}</div><span class="seta">⇄</span><div style="text-align:center"><div class="rot">Você dá</div>${of(rec)}</div></div>
+    <div class="botoes"><button class="bt" data-acao="o-nao">Recusar</button><button class="bt ok" data-acao="o-sim" ${pode?'':'disabled'}>Aceitar</button></div></div>`);
+}
+
+/* ---- menu, início e fim ---- */
+function miniMapa(mapa,Rr=13){
+  const g=geometria(mapa,Rr); let o='';
+  mapa.tiles.forEach(t=>{ const [x,y]=g.P(...hx(t.q,t.r)); o+=`<path d="${hexPath(x,y,Rr-.8)}" fill="${PAL[RES[t.res].pal].a}"/>`; });
+  return `<svg viewBox="0 0 ${f(g.W)} ${f(g.H)}">${o}</svg>`;
+}
+function abrirInicio(){
+  U.janela='inicio';
+  const I=U.ini, mapa=gerarMapa(I.formato,I.seed), prev=desenharBase(mapa,40,'p');
+  abrir(`<div class="modal inicio"><div class="cab">${$('marca').innerHTML.replace('Terroir','')}<h2>Nova partida</h2></div>
+    <div class="ini-grid"><div>
+      <div class="rot" style="margin-bottom:8px">Formato da ilha</div>
+      <div class="formas">${Object.entries(FORMATOS).map(([k,F])=>`<button class="forma ${k===I.formato?'on':''}" data-acao="i-forma" data-f="${k}">${miniMapa(gerarMapa(k,I.seed))}<b>${F.nome}</b></button>`).join('')}</div>
+      <div class="previa"><svg viewBox="0 0 ${f(prev.g.W)} ${f(prev.g.H)}"><defs>${prev.defs}</defs>${prev.o}</svg></div>
+      <div class="cod"><span class="rot">Código</span><input id="i-cod" value="${codigoDe(I.seed)}" maxlength="9" spellcheck="false"><button class="bt peq" data-acao="i-usar">Usar código</button><button class="bt sol peq" data-acao="i-sortear">Sortear outra</button></div>
+    </div><div>
+      <div class="rot" style="margin-bottom:8px">Na mesa com você</div>
+      <div class="bots-ini">${PESSOAS.slice(1).map(p=>`<div class="bot-ini">${avatarV2(p.cor,44,p.av)}<div><b>${p.nome}</b><small>${PERFIS[p.perfil].estilo}</small></div></div>`).join('')}</div>
+      <p style="margin-top:12px;font-size:13.5px">Regras clássicas: 10 pontos para vencer, ladrão (a nuvem de chuva) no 7, cartas de desenvolvimento, maior estrada e maior exército. A ordem dos jogadores é sorteada.</p>
+      <div class="rot" style="margin:14px 0 8px">Ritmo dos bots</div>
+      <div class="seg"><button class="${I.ritmo===1000?'on':''}" data-acao="i-ritmo" data-v="1000">Calmo</button><button class="${I.ritmo===700?'on':''}" data-acao="i-ritmo" data-v="700">Normal</button><button class="${I.ritmo===330?'on':''}" data-acao="i-ritmo" data-v="330">Rápido</button></div>
+      <div style="margin-top:22px"><button class="bt vinho grande" data-acao="i-jogar" style="width:100%">Jogar</button></div>
+    </div></div></div>`);
+}
+function abrirMenu(){
+  U.janela='menu';
+  abrir(`<div class="modal" style="max-width:520px"><div class="cab"><h2>Menu</h2><button class="bt ic x" data-acao="fechar">✕</button></div>
+    <p><b>Como jogar.</b> Na fundação, cada um põe 2 aldeias com uma estrada. Depois, na sua vez: role os dados, troque e construa. Os terrenos com o número sorteado produzem para quem está em volta. No 7, quem tem mais de 7 cartas descarta metade e quem rolou move a nuvem de chuva, que para a produção do terreno, e rouba 1 carta.</p>
+    <p>Clique nas suas cartas para abrir o comércio. Clique num jogador à direita para ver em que números ele produz. <b>Esc</b> cancela uma construção.</p>
+    <div class="botoes"><button class="bt" data-acao="fechar">Continuar</button><button class="bt vinho" data-acao="novo-jogo">Nova partida</button></div></div>`);
+}
+function abrirFim(){
+  U.janela='fim';
+  const v=G.vencedor, rank=G.jogadores.map(p=>({p,pts:pontos(G,p.id)})).sort((a,b)=>b.pts-a.pts);
+  abrir(`<div class="modal" style="max-width:520px"><div class="cab">${avatarV2(G.jogadores[v].cor,56,G.jogadores[v].av)}<h2>${v===HUMANO?'Você venceu!':G.jogadores[v].nome+' venceu'}</h2></div>
+    <p>${G.rodada} ${G.rodada===1?"rodada":"rodadas"} na ilha ${G.mapa.codigo}.</p>
+    <div class="placar">${rank.map(x=>`<div>${avatarV2(x.p.cor,32,x.p.av)}<span>${x.p.nome}</span><span>${x.pts}</span></div>`).join('')}</div>
+    <div class="botoes"><button class="bt" data-acao="fechar">Ver o tabuleiro</button><button class="bt" data-acao="revanche">Mesma ilha</button><button class="bt vinho" data-acao="novo-jogo">Nova partida</button></div></div>`);
+}
+
+/* =========================================================
+   PARTIDA
+   ========================================================= */
+function iniciar(formato,seed){
+  if(IO) IO.vivo=false;
+  U.modo=null; U.resolve=null; U.fimTurno=null; U.ocupado=false; U.troca=null; U.chips=[]; U.realce=null; U.ultimoRoubo=-1;
+  fechar();
+  G=novaPartida({formato,seed,jogadores:PESSOAS});
+  G.ordem=embaralharReal([0,1,2,3]);
+  U.ritmo=U.ini.ritmo;
+  montarTabuleiro();
+  const io = {
+    vivo:true, ritmo:U.ritmo,
+    sleep: ms => io.vivo ? sleep(ms) : new Promise(()=>{}),
+    mudou(){ if(io.vivo) render(); },
+    async animarDados(d1,d2){ if(!io.vivo) return new Promise(()=>{}); await animarDados(d1,d2); },
+    producao(s,g){ if(io.vivo) mostrarProducao(s,g); },
+    nuvem(){},
+    humanoFundacao(){ return new Promise(res=>{ U.modo='fund-aldeia'; U.resolve=res; render(); }); },
+    humanoTurno(){ return new Promise(res=>{ U.fimTurno=res; U.modo=null; render(); }); },
+    humanoDescarte(j,n){ return new Promise(res=>abrirDescarte(n,res)); },
+    humanoLadrao(){ return new Promise(res=>{ U.modo='ladrao'; U.resolve=res; render(); }); },
+    humanoOferta(k,de,dar,rec){ return new Promise(res=>abrirOferta(de,dar,rec,res)); },
+  };
+  IO=io;
+  log(G, `Ordem: ${G.ordem.map(j=>G.jogadores[j].nome).join(' → ')}`);
+  render();
+  executarPartida(G,io).then(()=>{ if(io.vivo){ render(); setTimeout(()=>{ if(io.vivo) abrirFim(); },900); } });
+}
+
+/* =========================================================
+   CLIQUES
+   ========================================================= */
+$('tab').addEventListener('click', async ev=>{
+  if(!G) return;
+  const v=ev.target.closest('[data-v]'), e=ev.target.closest('[data-e]'), t=ev.target.closest('[data-t]');
+  const m=U.modo;
+  if(v && (m==='fund-aldeia')){
+    const vk=v.dataset.v; construir(G,HUMANO,'aldeia',vk,{fundacao:true});
+    if(G.etapaFundacao===2){ const got=recursosIniciais(G,HUMANO,vk); const g=G.jogadores.map(()=>vazio()); got.forEach(r=>g[HUMANO][r]++); mostrarProducao(0,g); }
+    U.origem=vk; U.modo='fund-estrada'; render(); return;
+  }
+  if(e && m==='fund-estrada'){
+    construir(G,HUMANO,'estrada',e.dataset.e,{fundacao:true}); log(G,'Você fundou uma aldeia',HUMANO);
+    U.modo=null; const r=U.resolve; U.resolve=null; render(); r&&r(); return;
+  }
+  if(v && (m==='aldeia'||m==='cidade')){ construir(G,HUMANO,m,v.dataset.v); U.modo=null; render(); return; }
+  if(e && m==='estrada'){ construir(G,HUMANO,'estrada',e.dataset.e); U.modo=null; render(); return; }
+  if(e && m==='estrada-gratis'){ construir(G,HUMANO,'estrada',e.dataset.e,{gratis:true}); U.gratis--; if(U.gratis<=0||!lugaresEstrada(G,HUMANO).length){ U.modo=null; U.gratis=0; } render(); return; }
+  if(t && m==='ladrao'){
+    const id=+t.dataset.t; U.modo=null; moverLadrao(G,HUMANO,id); render();
+    await sleep(700);
+    const vs=vitimasPossiveis(G,HUMANO,id);
+    const fim=()=>{ const r=U.resolve; U.resolve=null; render(); r&&r(); };
+    if(!vs.length) fim();
+    else if(vs.length===1){ roubar(G,HUMANO,vs[0]); fim(); }
+    else abrirVitima(vs, k=>{ roubar(G,HUMANO,k); fim(); });
+  }
+});
+
+document.addEventListener('click', async ev=>{
+  const el=ev.target.closest('[data-acao]'); if(!el || el.disabled) return;
+  const a=el.dataset.acao, d=el.dataset;
+  switch(a){
+    case 'menu': if(G) abrirMenu(); else abrirInicio(); break;
+    case 'fechar': if(U.janela==='comercio') U.troca=null; fechar(); break;
+    case 'novo-jogo': abrirInicio(); break;
+    case 'revanche': iniciar(G.mapa.formato,G.mapa.seed); break;
+    case 'expandir': { const j=+d.j; U.abertos.has(j)?U.abertos.delete(j):U.abertos.add(j); renderLateral(); break; }
+    case 'rolar':
+      if(!minhaVez()||G.rolou||U.ocupado) return;
+      U.ocupado=true; render(); await rolarDados(G,HUMANO,IO); U.ocupado=false; render(); break;
+    case 'passar':
+      if(!podeAgir()) return; { const f=U.fimTurno; U.fimTurno=null; f&&f(); } break;
+    case 'construir': {
+      const t=d.t;
+      if(U.modo===t){ U.modo=null; render(); return; }
+      if(!podeConstruir(t)) return;
+      if(t==='carta'){ const c=comprarCarta(G,HUMANO); toast(`Você comprou: ${DEV_INFO[c].nome}`,'ok'); render(); return; }
+      U.modo=t; render(); break; }
+    case 'cancelar': if(['aldeia','cidade','estrada'].includes(U.modo)){ U.modo=null; render(); } break;
+    case 'pular-gratis': U.modo=null; U.gratis=0; render(); break;
+    case 'jogar-dev': {
+      const t=d.t; if(!podeJogarDev(G,HUMANO,t)||U.ocupado||U.modo) return;
+      if(t==='cavaleiro'){ jogarCavaleiroInicio(G,HUMANO); U.ocupado=true; render(); await moverNuvem(G,HUMANO,IO); U.ocupado=false; render(); }
+      else if(t==='estradas'){ gastarDev(G,HUMANO,'estradas'); U.gratis=Math.min(2,restam(G,HUMANO,'estrada')); U.modo= U.gratis&&lugaresEstrada(G,HUMANO).length ? 'estrada-gratis' : null; render(); }
+      else abrirEscolhaRec(t);
+      break; }
+    case 'esc': { const r=d.r, n=U.janela==='fartura'?2:1; if(n===1) U.esc=[r]; else if(U.esc.length<2) U.esc.push(r); renderEscolhaRec(); break; }
+    case 'esc-limpar': U.esc=[]; renderEscolhaRec(); break;
+    case 'fechar-esc': fechar(); break;
+    case 'esc-ok': {
+      if(U.janela==='fartura') jogarFartura(G,HUMANO,U.esc[0],U.esc[1]); else { const n=jogarMonopolio(G,HUMANO,U.esc[0]); toast(`Você recebeu ${n} de ${RES[U.esc[0]].nome}`,'ok'); }
+      fechar(); render(); break; }
+    case 'carta-res': abrirComercio(d.r); break;
+    case 'comercio': abrirComercio(null); break;
+    case 't-mais': { const T=U.troca, o=d.l==='dar'?'rec':'dar'; T[d.l][d.r]++; T[o][d.r]=0; T.resps=null; renderComercio(); break; }
+    case 't-menos': { const T=U.troca; T[d.l][d.r]=Math.max(0,T[d.l][d.r]-1); T.resps=null; renderComercio(); break; }
+    case 't-limpar': U.troca={dar:vazio(),rec:vazio(),resps:null}; renderComercio(); break;
+    case 't-banco': { const T=U.troca; if(!validaTrocaBanco(G,HUMANO,T.dar,T.rec)) return; trocarBanco(G,HUMANO,T.dar,T.rec); U.troca=null; fechar(); toast('Troca feita com o banco','ok'); render(); break; }
+    case 't-propor': proporTroca(); break;
+    case 't-fechar': fecharTroca(+d.k); break;
+    case 'd-mais': U.desc.sel[d.r]++; renderDescarte(); break;
+    case 'd-menos': U.desc.sel[d.r]--; renderDescarte(); break;
+    case 'd-ok': { const D=U.desc; fechar(); D.res(D.sel); break; }
+    case 'vitima': { const f=U.vit; fechar(); f(+d.k); break; }
+    case 'o-sim': { const O=U.ofe; fechar(); O.res('aceita'); break; }
+    case 'o-nao': { const O=U.ofe; fechar(); O.res('recusa'); break; }
+    case 'i-forma': U.ini.formato=d.f; abrirInicio(); break;
+    case 'i-sortear': U.ini.seed=aleatorio(1679616); abrirInicio(); break;
+    case 'i-usar': { const s=seedDe($('i-cod').value); if(s!==null){ U.ini.seed=s; abrirInicio(); } else toast('Código inválido'); break; }
+    case 'i-ritmo': U.ini.ritmo=+d.v; abrirInicio(); break;
+    case 'i-jogar': iniciar(U.ini.formato,U.ini.seed); break;
+  }
+});
+document.addEventListener('keydown', ev=>{
+  if(ev.key==='Escape'){ if(['aldeia','cidade','estrada'].includes(U.modo)){ U.modo=null; render(); } else if(['comercio','menu'].includes(U.janela)){ fechar(); } }
+  if(ev.key===' ' && !U.janela && minhaVez() && !G.rolou && !U.ocupado && !U.modo){ ev.preventDefault(); document.querySelector('[data-acao="rolar"]')?.click(); }
+});
+
+/* começa: monta uma ilha de fundo e abre a tela inicial */
+G=novaPartida({formato:U.ini.formato,seed:U.ini.seed,jogadores:PESSOAS}); G.ordem=[0,1,2,3]; montarTabuleiro(); render();
+G=null;
+abrirInicio();

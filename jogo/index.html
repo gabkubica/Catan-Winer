@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terroir</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<svg class="ondas" id="ondas" viewBox="0 0 1440 900" preserveAspectRatio="none"></svg>
+<div class="app">
+  <section class="campo" id="campo">
+    <div class="aviso peca" id="aviso"></div>
+    <svg id="tab"></svg>
+    <div class="palco" id="palco"></div>
+  </section>
+  <aside class="lateral">
+    <div class="lat-topo">
+      <div class="marca" id="marca"></div><div class="sp"></div>
+      <button class="bt peq" data-acao="menu">Menu</button>
+    </div>
+    <div class="lat-info"><span id="rodada"></span><span class="banco" id="banco"></span></div>
+    <div class="jogs" id="jogs"></div>
+    <div class="log" id="log"></div>
+  </aside>
+  <footer class="base" id="base"></footer>
+</div>
+<div id="modal"></div>
+<script src="js/mapa.js"></script>
+<script src="js/regras.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/partida.js"></script>
+<script src="js/arte.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
